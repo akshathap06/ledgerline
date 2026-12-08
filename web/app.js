@@ -44,11 +44,14 @@ function reset() {
 function log(msg, cls = '') {
   const el = $('log');
   const line = document.createElement('div');
-  if (cls) line.className = cls;
-  line.textContent = `${(S.now / 1000).toFixed(1).padStart(6)}s  ${msg}`;
-  el.appendChild(line);
-  while (el.childNodes.length > 200) el.removeChild(el.firstChild);
-  el.scrollTop = el.scrollHeight;
+  const t = document.createElement('time');
+  t.textContent = (S.now / 1000).toFixed(1) + 's';
+  const m = document.createElement('span');
+  m.textContent = msg;
+  if (cls) m.className = cls;
+  line.append(t, m);
+  el.prepend(line); // newest first
+  while (el.childNodes.length > 200) el.removeChild(el.lastChild);
 }
 
 // ---------------------------------------------------------------- ledger (LedgerService rules)
@@ -188,7 +191,7 @@ function transition(p, next, detail, cls) {
     if (TERMINAL.has(next)) {
       p.doneAt = S.now;
       if (next === 'COMPLETED') S.c.completed++; else S.c.failed++;
-      log(`${p.id} ${next.toLowerCase()}${p.failure ? ' (' + p.failure + ')' : ''}`, next === 'COMPLETED' ? 'ok' : next === 'MANUAL_REVIEW' ? 'bad' : 't');
+      log(`Payment ${p.id.slice(1)} ${NAMES[next].toLowerCase()}${p.failure ? ': ' + p.failure.replace(/_/g, ' ') : ''}`, next === 'COMPLETED' ? 'ok' : next === 'MANUAL_REVIEW' ? 'bad' : 't');
     }
   }
 }
@@ -202,7 +205,7 @@ function drive(p) {
   } catch (e) {
     if (e instanceof Permanent) {
       p.failure = p.failure || e.code;
-      transition(p, compensate(p, e.code), `${p.id} ${before}: ${e.code} → compensating`, 'c');
+      transition(p, compensate(p, e.code), `Payment ${p.id.slice(1)} refused at ${NAMES[before].toLowerCase()} (${e.code.replace(/_/g, ' ')}), compensating`, 'c');
       return;
     }
     if (e instanceof Transient) {
@@ -218,7 +221,7 @@ function drive(p) {
     S.crashNext = false; S.c.crashes++;
     Object.assign(p, memory);
     S.workerDownUntil = S.now + 2500;
-    log(`worker crashed after ${p.id} ${before} step committed; new worker in 2.5s`, 'bad');
+    log(`Worker crashed after payment ${p.id.slice(1)}'s ${NAMES[before].toLowerCase()} step committed; a new worker resumes in 2.5s`, 'bad');
     return;
   }
   transition(p, next, null);
@@ -272,88 +275,130 @@ function invariants() {
   return { balanced, doubled, stranded, mismatched, expected, busy };
 }
 
-function setInv(id, ok, detail) {
-  const el = $(id);
-  el.classList.toggle('bad', !ok);
-  el.querySelector('.dot').textContent = ok ? '✓' : '✗';
-  if (detail !== undefined) el.querySelector('small').textContent = detail;
-}
 
 // ---------------------------------------------------------------- rendering
+
+const NAMES = {
+  PENDING: 'Submitted', HELD: 'Funds held', QUOTED: 'Rate locked', CAPTURED: 'Captured', COMPLETED: 'Paid',
+  VOIDING: 'Releasing hold', REVERSING: 'Refunding', FAILED: 'Declined', MANUAL_REVIEW: 'Needs review',
+};
+const C = { ink: '#15171a', graphite: '#5b6270', faint: '#a3a8b2', rule: '#dfe2e7', ok: '#0e7a4f', bad: '#c8372d',
+  retry: '#b7791f', usd: '#2453c9', eur: '#7a3fb3', paper: '#ffffff' };
+const FONT = '"Public Sans", system-ui, sans-serif';
 
 const canvas = $('lanes');
 const ctx = canvas.getContext('2d');
 const W = canvas.width, H = canvas.height;
-const lanes = {};
-FORWARD.forEach((s, i) => { lanes[s] = { x: 40 + i * 308, y: 40, w: 288, h: 280, label: s }; });
-COMPENSATE.forEach((s, i) => { lanes[s] = { x: 40 + i * 385, y: 360, w: 365, h: 260, label: s.replace('_', ' ') }; });
+const TOP = 96, BOTTOM = 360;
+// A transit-map rail: the happy path along the top, compensation along the bottom.
+const STATIONS = {
+  PENDING: { x: 70, y: TOP }, HELD: { x: 420, y: TOP }, QUOTED: { x: 750, y: TOP },
+  CAPTURED: { x: 1080, y: TOP }, COMPLETED: { x: 1490, y: TOP },
+  MANUAL_REVIEW: { x: 70, y: BOTTOM }, VOIDING: { x: 585, y: BOTTOM },
+  REVERSING: { x: 1080, y: BOTTOM }, FAILED: { x: 1490, y: BOTTOM },
+};
 
-function laneColor(s) {
-  if (s === 'COMPLETED') return '#3ddc97';
-  if (s === 'MANUAL_REVIEW') return '#ff5c7a';
-  if (COMPENSATE.includes(s)) return '#ffb547';
-  return '#5aa9ff';
+function line(x1, y1, x2, y2, color, width, dash) {
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]);
+}
+
+function drawRail(counts) {
+  const s = STATIONS;
+  line(s.PENDING.x, TOP, s.COMPLETED.x, TOP, C.ink, 4);
+  line(s.VOIDING.x, BOTTOM, s.FAILED.x, BOTTOM, C.faint, 3);
+  // Branches into compensation, drawn as quiet dashed links.
+  for (const [from, to] of [['HELD', 'VOIDING'], ['QUOTED', 'VOIDING'], ['CAPTURED', 'REVERSING'], ['PENDING', 'FAILED']]) {
+    if (from === 'PENDING') continue;
+    line(s[from].x, TOP + 14, s[to].x, BOTTOM - 14, C.faint, 2, [6, 7]);
+  }
+  for (const [state, p] of Object.entries(s)) {
+    const top = p.y === TOP;
+    const strong = state === 'COMPLETED' ? C.ok : state === 'MANUAL_REVIEW' ? C.bad : top ? C.ink : C.graphite;
+    ctx.fillStyle = C.paper; ctx.strokeStyle = strong; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Name and live count read as one label: above the line on top, below it on the bottom.
+    const ly = top ? p.y - 36 : p.y + 56;
+    const name = NAMES[state], count = String(counts[state] || 0);
+    ctx.font = `600 30px ${FONT}`;
+    const nw = ctx.measureText(name).width;
+    ctx.font = `400 30px ${FONT}`;
+    const cw = ctx.measureText(count).width;
+    const align = state === 'PENDING' || state === 'MANUAL_REVIEW' ? 'left' : state === 'COMPLETED' || state === 'FAILED' ? 'right' : 'center';
+    const total = nw + 12 + cw;
+    let x0 = align === 'left' ? p.x - 13 : align === 'right' ? p.x + 13 - total : p.x - total / 2;
+    ctx.textAlign = 'left';
+    ctx.font = `600 30px ${FONT}`;
+    ctx.fillStyle = state === 'MANUAL_REVIEW' && counts[state] ? C.bad : strong;
+    ctx.fillText(name, x0, ly);
+    ctx.font = `400 30px ${FONT}`;
+    ctx.fillStyle = C.faint;
+    ctx.fillText(count, x0 + nw + 12, ly);
+  }
+  ctx.textAlign = 'left';
 }
 
 function render() {
   ctx.clearRect(0, 0, W, H);
   const counts = {};
   for (const p of S.payments) counts[p.state] = (counts[p.state] || 0) + 1;
-  ctx.font = '600 22px ui-monospace, Menlo, monospace';
-  for (const [s, l] of Object.entries(lanes)) {
-    ctx.strokeStyle = '#1e2533'; ctx.lineWidth = 2;
-    ctx.fillStyle = '#0d1119';
-    ctx.beginPath(); ctx.roundRect(l.x, l.y, l.w, l.h, 14); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = laneColor(s);
-    ctx.fillText(l.label, l.x + 16, l.y + 34);
-    ctx.fillStyle = '#7d8799';
-    ctx.textAlign = 'right'; ctx.fillText(String(counts[s] || 0), l.x + l.w - 16, l.y + 34); ctx.textAlign = 'left';
-  }
-  ctx.fillStyle = '#33405a';
-  for (let i = 0; i < FORWARD.length - 1; i++) {
-    const a = lanes[FORWARD[i]];
-    ctx.beginPath(); ctx.moveTo(a.x + a.w + 4, 180); ctx.lineTo(a.x + a.w + 16, 172); ctx.lineTo(a.x + a.w + 16, 188); ctx.fill();
-  }
+  drawRail(counts);
 
   const slots = {};
   for (const p of S.payments) {
-    if (p.doneAt !== undefined && S.now - p.doneAt > 3000) continue;
-    const l = lanes[p.state];
+    if (p.doneAt !== undefined && S.now - p.doneAt > 2500) continue;
+    const st = STATIONS[p.state];
     const n = slots[p.state] = (slots[p.state] || 0) + 1;
-    const cols = Math.floor((l.w - 30) / 26);
-    const tx = l.x + 26 + ((n - 1) % cols) * 26;
-    const ty = l.y + 66 + Math.floor((n - 1) / cols) * 26;
+    const cols = 10, gap = 25;
+    const col = (n - 1) % cols, row = Math.floor((n - 1) / cols);
+    if (row > 5) continue;
+    // End stations stack inward so dots never run off the canvas.
+    const edge = p.state === 'PENDING' || p.state === 'MANUAL_REVIEW' ? 1 : p.state === 'COMPLETED' || p.state === 'FAILED' ? -1 : 0;
+    const tx = edge === 1 ? st.x - 4 + col * gap : edge === -1 ? st.x + 4 - col * gap : st.x + (col - (cols - 1) / 2) * gap;
+    const ty = st.y === TOP ? st.y + 44 + row * gap : st.y - 44 - row * gap;
     if (p.x === null) { p.x = tx; p.y = ty; }
-    p.x += (tx - p.x) * 0.25; p.y += (ty - p.y) * 0.25;
-    const fade = p.doneAt !== undefined ? Math.max(0, 1 - (S.now - p.doneAt) / 3000) : 1;
-    ctx.globalAlpha = fade;
-    ctx.fillStyle = p.retrying ? '#ffb547' : p.sourceCcy === 'USD' ? '#5aa9ff' : '#b18cff';
-    ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, Math.PI * 2); ctx.fill();
-    if (p.sourceCcy !== p.targetCcy) { ctx.strokeStyle = '#d7dde8'; ctx.lineWidth = 2; ctx.stroke(); }
+    p.x += (tx - p.x) * 0.22; p.y += (ty - p.y) * 0.22;
+    ctx.globalAlpha = p.doneAt !== undefined ? Math.max(0, 1 - (S.now - p.doneAt) / 2500) : 1;
+    const color = p.retrying ? C.retry : p.sourceCcy === 'USD' ? C.usd : C.eur;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
+    if (p.sourceCcy !== p.targetCcy && !p.retrying) {
+      ctx.fillStyle = C.paper; ctx.fill(); ctx.strokeStyle = color; ctx.lineWidth = 3.5; ctx.stroke();
+    } else {
+      ctx.fillStyle = color; ctx.fill();
+    }
     ctx.globalAlpha = 1;
   }
 
   const inv = invariants();
   setInv('inv-balance', inv.balanced);
-  setInv('inv-once', inv.doubled === 0, inv.doubled ? `${inv.doubled} step(s) applied more than once` : 'no payment captured or settled twice');
-  setInv('inv-holds', inv.stranded === 0, inv.stranded ? `${inv.stranded} hold(s) reserving funds nobody will release` : 'finished payments reserve nothing');
-  setInv('inv-wallets', inv.mismatched === 0, inv.mismatched ? `${inv.mismatched} settled wallet(s) off` : 'opening − sent + received, to the cent');
+  setInv('inv-once', inv.doubled === 0, inv.doubled ? `${inv.doubled} step${inv.doubled > 1 ? 's' : ''} applied twice` : 'No payment captured or settled twice');
+  setInv('inv-holds', inv.stranded === 0, inv.stranded ? `${inv.stranded} hold${inv.stranded > 1 ? 's' : ''} reserving funds no one will release` : 'Finished payments reserve nothing');
+  setInv('inv-wallets', inv.mismatched === 0, inv.mismatched ? `${inv.mismatched} settled wallet${inv.mismatched > 1 ? 's' : ''} off` : 'Opening − sent + received, to the cent');
 
   const c = S.c;
   $('stats').innerHTML = [
-    ['submitted', c.submitted], ['completed', c.completed], ['failed (refused or compensated)', c.failed],
-    ['ledger calls', c.ledgerCalls], ['replies lost', c.lostReplies], ['idempotent replays', c.replays],
-    ['worker crashes', c.crashes], ['retries', c.retries], ['compensations', c.compensations],
-  ].map(([k, v]) => `<span>${k}<b>${v}</b></span>`).join('');
+    ['Payments submitted', c.submitted], ['Paid', c.completed], ['Declined or refunded', c.failed],
+    ['Ledger calls', c.ledgerCalls], ['Replies lost', c.lostReplies], ['Safely replayed', c.replays],
+    ['Worker crashes', c.crashes], ['Retries', c.retries],
+  ].map(([k, v]) => `<dt>${k}</dt><dd>${v.toLocaleString()}</dd>`).join('');
 
   const rows = [...S.accounts.values()].map((a) => {
     const held = activeHolds(a.id);
     const want = inv.expected.get(a.id);
-    const state = a.kind !== 'wallet' ? '' : inv.busy.has(a.id) ? '<span style="color:#7d8799">in flight</span>'
-      : want === a.posted ? '<span style="color:#3ddc97">✓</span>' : '<span style="color:#ff5c7a">✗ off</span>';
-    return `<tr><td>${a.name}</td><td>${money(a.posted, a.ccy)}</td><td>${held ? money(held, a.ccy) : '–'}</td><td>${state}</td></tr>`;
+    const sys = a.kind !== 'wallet';
+    const check = sys ? '' : inv.busy.has(a.id) ? '<span class="busy">in flight</span>'
+      : want === a.posted ? '<span class="ok">✓</span>' : '<span class="bad">off</span>';
+    const name = sys ? a.name.replace('fx clearing', 'FX clearing') : a.name[0].toUpperCase() + a.name.slice(1);
+    return `<tr><td class="${sys ? 'sys' : ''}">${name}</td><td>${money(a.posted, a.ccy)}</td><td>${held ? money(held, a.ccy) : '—'}</td><td>${check}</td></tr>`;
   });
-  $('wallets').innerHTML = '<tr><th>account</th><th>posted</th><th>held</th><th>check</th></tr>' + rows.join('');
+  $('wallets').innerHTML = '<tr><th>Account</th><th>Balance</th><th>On hold</th><th>Matches</th></tr>' + rows.join('');
+}
+
+function setInv(id, ok, detail) {
+  const el = $(id);
+  el.classList.toggle('bad', !ok);
+  el.querySelector('.mark').textContent = ok ? '✓' : '✗';
+  if (detail !== undefined) el.querySelector('small').textContent = detail;
 }
 
 // ---------------------------------------------------------------- loop and controls
@@ -376,20 +421,26 @@ function frame(t) {
 }
 
 function syncButtons() {
-  $('run').textContent = S.running ? '❚❚ Pause load' : '▶ Start load';
-  $('lossy').classList.toggle('on', S.lossy);
-  $('bug').classList.toggle('on', S.bug);
-  $('bug').textContent = S.bug ? 'Idempotency keys BROKEN' : 'Break idempotency keys';
+  $('run').textContent = S.running ? 'Pause payments' : 'Start payments';
+  $('lossy').setAttribute('aria-pressed', String(S.lossy));
+  $('bug').setAttribute('aria-pressed', String(S.bug));
+  $('bug').textContent = S.bug ? 'Idempotency keys broken' : 'Break idempotency keys';
+}
+
+function flash(id, ms) {
+  const el = $(id);
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), ms);
 }
 
 $('run').onclick = () => { S.running = !S.running; syncButtons(); };
-$('lossy').onclick = () => { S.lossy = !S.lossy; log(S.lossy ? 'network now drops 25% of ledger replies after commit' : 'network healthy', 'c'); syncButtons(); };
-$('crash').onclick = () => { S.crashNext = true; };
-$('fx').onclick = () => { S.fxDownUntil = S.now + 5000; log('FX service down for 5s', 'c'); };
-$('ledgerDown').onclick = () => { S.ledgerDownUntil = S.now + 4000; log('ledger unreachable for 4s', 'c'); };
+$('lossy').onclick = () => { S.lossy = !S.lossy; log(S.lossy ? 'Network now loses 25% of ledger replies after the write commits' : 'Network healthy again', 'c'); syncButtons(); };
+$('crash').onclick = () => { S.crashNext = true; flash('crash', 2500); };
+$('fx').onclick = () => { S.fxDownUntil = S.now + 5000; flash('fx', 5000); log('FX service down for 5s', 'c'); };
+$('ledgerDown').onclick = () => { S.ledgerDownUntil = S.now + 4000; flash('ledgerDown', 4000); log('Ledger unreachable for 4s', 'c'); };
 $('bug').onclick = () => {
   S.bug = !S.bug;
-  log(S.bug ? 'BUG ON: every retry now uses a fresh idempotency key' : 'keys fixed: payment id + step again', S.bug ? 'bad' : 'ok');
+  log(S.bug ? 'Keys broken: every retry now sends a fresh idempotency key' : 'Keys fixed: payment id + step again', S.bug ? 'bad' : 'ok');
   syncButtons();
 };
 $('reset').onclick = () => { const run = S.running; reset(); S.running = run; syncButtons(); };

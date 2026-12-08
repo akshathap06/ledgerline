@@ -45,7 +45,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
         webm = asyncio.run(record(args.chrome, tmp))
-        crop = "crop=1180:800:50:130"  # the panels, without page margins
+        crop = "crop=1144:790:68:186"  # toolbar, rail, audit and wallets
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(webm), "-vf", f"{crop},fps=30",
                         "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an",
                         str(docs / "demo.mp4")], check=True)
