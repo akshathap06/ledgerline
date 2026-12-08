@@ -30,6 +30,9 @@ export const options = {
     'checks{flow:payment}': ['rate>0.99'],
     'http_req_failed{flow:transfer}': ['rate<0.01'],
     'http_req_failed{flow:payment}': ['rate<0.01'],
+    // Listed so k6 reports latency per flow; the bounds are loose sanity limits for a shared CI runner.
+    'http_req_duration{flow:transfer}': ['p(99)<3000'],
+    'http_req_duration{flow:payment}': ['p(99)<5000'],
   },
   summaryTrendStats: ['avg', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
 };

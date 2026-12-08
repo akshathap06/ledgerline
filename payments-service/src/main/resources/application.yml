@@ -35,6 +35,10 @@ ledgerline:
       poll-interval: 500ms
 
 management:
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
   endpoints:
     web:
       exposure:

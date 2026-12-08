@@ -48,7 +48,7 @@ jobs:
           docker compose logs connect connect-init | tail -100; exit 1
 
       - name: Chaos run (kill, pause, restart while paying)
-        run: python3 scripts/e2e.py --payments 400 --chaos --out results-chaos.json
+        run: python3 scripts/e2e.py --payments 600 --duration 60 --chaos --out results-chaos.json
 
       - name: Load test (k6)
         run: |

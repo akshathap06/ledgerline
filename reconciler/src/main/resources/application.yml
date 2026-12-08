@@ -19,6 +19,10 @@ ledgerline:
     base-url: ${LEDGER_URL:http://localhost:8081}
 
 management:
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
   endpoints:
     web:
       exposure:

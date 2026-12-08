@@ -61,7 +61,7 @@ jobs:
           kubectl get pods -o wide
 
       - name: Chaos run on Kubernetes (pod kills, rolling restarts)
-        run: python3 scripts/e2e.py --backend k8s --payments 300 --chaos --out results-k8s.json
+        run: python3 scripts/e2e.py --backend k8s --payments 400 --duration 60 --chaos --out results-k8s.json
 
       - name: Upload results
         if: always()

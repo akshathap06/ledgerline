@@ -175,6 +175,8 @@ def main():
     ap.add_argument("--payments", type=int, default=300)
     ap.add_argument("--wallets", type=int, default=12)
     ap.add_argument("--concurrency", type=int, default=16)
+    ap.add_argument("--duration", type=float, default=0,
+                    help="spread submissions over this many seconds, so chaos hits payments throughout")
     ap.add_argument("--chaos", action="store_true")
     ap.add_argument("--project", default="ledgerline")
     ap.add_argument("--backend", choices=["compose", "k8s"], default="compose")
@@ -214,7 +216,9 @@ def main():
     started = time.time()
     ids = {}
 
-    def submit(p, retry_of_same_key=False):
+    def submit(p, delay=0.0):
+        if delay:
+            time.sleep(max(0.0, started + delay - time.time()))
         status, body = retrying(lambda: call("POST", PAYMENTS + "/v1/payments",
                                              {k: v for k, v in p.items() if k != "key"},
                                              {"Idempotency-Key": p["key"], "X-Client-Id": "e2e"}, timeout=15))
@@ -223,8 +227,10 @@ def main():
         return p["key"], body["id"]
 
     with concurrent.futures.ThreadPoolExecutor(args.concurrency) as pool:
-        futures = [pool.submit(submit, p) for p in plan]
-        futures += [pool.submit(submit, p, True) for p in rnd.sample(plan, k=len(plan) // 5)]  # client retries
+        step = args.duration / max(1, len(plan))
+        futures = [pool.submit(submit, p, i * step) for i, p in enumerate(plan)]
+        # Client retries of the same request with the same key, a little after the original.
+        futures += [pool.submit(submit, p, plan.index(p) * step + 0.5) for p in rnd.sample(plan, k=len(plan) // 5)]
         for f in concurrent.futures.as_completed(futures):
             key, pid = f.result()
             if key in ids and ids[key] != pid:
