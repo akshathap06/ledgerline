@@ -22,13 +22,6 @@ protobuf {
             artifact = "io.grpc:protoc-gen-grpc-java:$grpcVersion"
         }
     }
-    generateProtoTasks {
-        all().configureEach {
-            plugins {
-                create("grpc")
-            }
-        }
-    }
 }
 
 dependencies {
