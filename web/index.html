@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledgerline · chaos lab</title>
+<meta name="description" content="Watch a crash-safe payments saga move money exactly once while you drop network replies, crash workers and take services down.">
+<style>
+  :root {
+    --bg: #0b0e14; --panel: #11151e; --line: #1e2533; --text: #d7dde8; --muted: #7d8799;
+    --green: #3ddc97; --red: #ff5c7a; --blue: #5aa9ff; --amber: #ffb547; --violet: #b18cff;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); line-height: 1.5; }
+  a { color: var(--blue); text-decoration: none; } a:hover { text-decoration: underline; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.02em; }
+  h1 .tag { font: 600 11px var(--mono); color: var(--green); border: 1px solid #1f4d3a; background: #0f241c; padding: 2px 7px; border-radius: 999px; vertical-align: middle; margin-left: 8px; }
+  .sub { color: var(--muted); font-size: 14px; max-width: 760px; margin: 0; }
+  .links { display: flex; gap: 10px; }
+  .btn { font: 600 13px var(--sans); color: var(--text); background: var(--panel); border: 1px solid var(--line); padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+  .btn:hover { border-color: #33405a; text-decoration: none; }
+  .btn.primary { background: #123a2b; border-color: #1f6b4d; color: #c9ffe8; }
+  .btn.on { background: #3a1420; border-color: #7a2840; color: #ffd0da; }
+  .btn.warn.on { background: #3a2a10; border-color: #7a5a20; color: #ffe2b0; }
+  .grid { display: grid; grid-template-columns: 1fr 340px; gap: 16px; }
+  @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  canvas { width: 100%; height: 330px; display: block; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+  .controls .sep { width: 1px; background: var(--line); margin: 0 4px; }
+  .inv { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .inv:first-of-type { border-top: 0; }
+  .inv .dot { width: 20px; height: 20px; border-radius: 50%; flex: none; display: grid; place-items: center; font: 700 12px var(--mono); background: #0f241c; color: var(--green); border: 1px solid #1f6b4d; }
+  .inv.bad .dot { background: #3a1420; color: var(--red); border-color: #7a2840; }
+  .inv small { display: block; color: var(--muted); font-size: 12px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font: 12px var(--mono); margin-top: 6px; }
+  .stats b { color: var(--text); float: right; font-weight: 600; }
+  .stats span { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font: 12px var(--mono); }
+  td, th { padding: 4px 6px; text-align: right; border-top: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; border-top: 0; }
+  td:first-child, th:first-child { text-align: left; }
+  .log { font: 12px var(--mono); height: 170px; overflow-y: auto; color: var(--muted); white-space: pre-wrap; }
+  .log .c { color: var(--amber); } .log .ok { color: var(--green); } .log .bad { color: var(--red); } .log .t { color: var(--violet); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  @media (max-width: 960px) { .row2 { grid-template-columns: 1fr; } }
+  .note { color: var(--muted); font-size: 12px; margin-top: 18px; }
+  .legend { display: flex; gap: 14px; font: 12px var(--mono); color: var(--muted); margin-top: 6px; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Ledgerline <span class="tag">chaos lab</span></h1>
+      <p class="sub">Payments move through a saga: hold the payer's funds, lock an FX quote, capture, settle. Break things on purpose below and watch the books stay correct, because every ledger write carries an idempotency key derived from <code>payment&nbsp;id&nbsp;+&nbsp;step</code>. Then flip on the bug and see what happens without it.</p>
+    </div>
+    <div class="links">
+      <a class="btn" href="https://github.com/akshathap06/ledgerline" target="_blank" rel="noopener">GitHub ↗</a>
+      <a class="btn" href="https://github.com/akshathap06/ledgerline#results" target="_blank" rel="noopener">CI results ↗</a>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>Payments in flight</h2>
+      <canvas id="lanes" width="1600" height="660" aria-label="Payments moving through saga states"></canvas>
+      <div class="legend"><span><i style="background:var(--blue)"></i>USD payer</span><span><i style="background:var(--violet)"></i>EUR payer</span><span><i style="background:var(--amber)"></i>retrying</span></div>
+      <div class="controls">
+        <button class="btn primary" id="run">▶ Start load</button>
+        <span class="sep"></span>
+        <button class="btn warn" id="lossy" title="25% of ledger replies are lost after the write committed">Lossy network</button>
+        <button class="btn warn" id="crash" title="The saga worker dies mid-step; another picks up after its lease expires">Crash worker</button>
+        <button class="btn warn" id="fx" title="The FX service stops answering for a few seconds">FX outage</button>
+        <button class="btn warn" id="ledgerDown" title="The ledger service is unreachable for a few seconds">Ledger down</button>
+        <span class="sep"></span>
+        <button class="btn" id="bug" title="Use a fresh idempotency key on every retry, as a naive client would">Break idempotency keys</button>
+        <button class="btn" id="reset">Reset</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Invariants (checked every frame)</h2>
+      <div class="inv" id="inv-balance"><div class="dot">✓</div><div>Books balance<small>debits = credits in every currency</small></div></div>
+      <div class="inv" id="inv-once"><div class="dot">✓</div><div>Money moves at most once<small>no payment captured or settled twice</small></div></div>
+      <div class="inv" id="inv-holds"><div class="dot">✓</div><div>No stranded holds<small>finished payments reserve nothing</small></div></div>
+      <div class="inv" id="inv-wallets"><div class="dot">✓</div><div>Wallets match history<small>opening − sent + received, to the cent</small></div></div>
+      <h2 style="margin-top:14px">Counters</h2>
+      <div class="stats" id="stats"></div>
+    </div>
+  </div>
+
+  <div class="row2">
+    <div class="panel">
+      <h2>Wallets</h2>
+      <table id="wallets"></table>
+    </div>
+    <div class="panel">
+      <h2>Event log</h2>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+
+  <p class="note">This page runs a JavaScript port of the rules in the Java code (<a href="https://github.com/akshathap06/ledgerline/blob/main/payments-service/src/main/java/io/ledgerline/payments/saga/PaymentSaga.java">PaymentSaga</a>, <a href="https://github.com/akshathap06/ledgerline/blob/main/ledger-domain/src/main/java/io/ledgerline/ledger/application/LedgerService.java">LedgerService</a>) so you can play with it in a browser. The Java services themselves are verified in CI against real Postgres, Kafka and Debezium, with containers and Kubernetes pods killed mid-flight.</p>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
