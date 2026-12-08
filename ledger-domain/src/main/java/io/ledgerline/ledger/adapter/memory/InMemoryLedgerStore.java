@@ -194,7 +194,7 @@ public final class InMemoryLedgerStore implements LedgerStore {
             try {
                 for (Account a : newAccounts.values()) {
                     if (accounts.putIfAbsent(a.id(), a) != null) {
-                        throw new IllegalStateException("account " + a.id() + " already exists");
+                        throw new io.ledgerline.ledger.domain.LedgerException.AccountAlreadyExists(a.id());
                     }
                 }
             } finally {

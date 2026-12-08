@@ -24,6 +24,7 @@ class ProblemDetails {
         HttpStatusCode status = switch (e) {
             case LedgerException.AccountNotFound x -> HttpStatus.NOT_FOUND;
             case LedgerException.HoldNotFound x -> HttpStatus.NOT_FOUND;
+            case LedgerException.AccountAlreadyExists x -> HttpStatus.CONFLICT;
             case LedgerException.AccountNotOpen x -> HttpStatus.CONFLICT;
             case LedgerException.HoldNotPending x -> HttpStatus.CONFLICT;
             case LedgerException.HoldExpired x -> HttpStatus.CONFLICT;
