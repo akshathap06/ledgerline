@@ -8,3 +8,4 @@ dependencyResolutionManagement {
 }
 
 include("ledger-domain")
+include("ledger-service")
