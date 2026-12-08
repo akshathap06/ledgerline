@@ -11,9 +11,23 @@ description = "Protobuf / gRPC contracts shared by the services."
 tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") { enabled = false }
 tasks.named<Jar>("jar") { enabled = true }
 
+// Pin the gRPC code generator to the exact grpc-java version Spring Boot manages, so the
+// generated stubs always match the runtime library.
+val grpcVersion: String = dependencyManagement.managedVersions["io.grpc:grpc-stub"]
+    ?: error("Spring Boot no longer manages grpc-java; set the version explicitly")
+
 protobuf {
     plugins {
-        create("grpc")
+        create("grpc") {
+            artifact = "io.grpc:protoc-gen-grpc-java:$grpcVersion"
+        }
+    }
+    generateProtoTasks {
+        all().configureEach {
+            plugins {
+                create("grpc")
+            }
+        }
     }
 }
 
