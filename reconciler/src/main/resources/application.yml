@@ -30,3 +30,6 @@ management:
       group:
         readiness:
           include: readinessState,kafkaStreams
+        # A dead stream thread never recovers on its own; failing liveness lets the orchestrator restart it.
+        liveness:
+          include: livenessState,kafkaStreams

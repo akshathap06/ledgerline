@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ledgerline
+description: Double-entry payments ledger - ledger, FX, payments saga and stream reconciler.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

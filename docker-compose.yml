@@ -1,6 +1,8 @@
 # Full Ledgerline stack on one machine.
 #
-#   ./gradlew bootJar && docker compose up -d --build --wait
+#   ./gradlew bootJar
+#   docker compose up -d --build --wait postgres kafka connect ledger fx payments reconciler
+#   docker compose run --rm connect-init      # registers the Debezium outbox connector
 #
 # Ledger API     http://localhost:8081   (POST /v1/transfers, GET /v1/audit)
 # FX (HTTP mgmt) http://localhost:8082   (gRPC on fx:9090 inside the network)

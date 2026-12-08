@@ -35,7 +35,9 @@ jobs:
         run: ./gradlew bootJar --no-daemon
 
       - name: Start the stack
-        run: docker compose up -d --build --wait --wait-timeout 300
+        run: |
+          docker compose up -d --build --wait --wait-timeout 300 postgres kafka connect ledger fx payments reconciler
+          docker compose run --rm connect-init
 
       - name: Wait for Debezium connector
         run: |

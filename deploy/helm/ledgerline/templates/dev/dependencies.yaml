@@ -1,0 +1,183 @@
+{{- /*
+Dev-only dependencies: single-node Postgres (logical WAL for Debezium), Kafka in KRaft mode,
+and Debezium Kafka Connect with the outbox connector registered by a Job. Storage is ephemeral.
+Production uses managed RDS and MSK instead (see infra/terraform).
+*/ -}}
+{{- if .Values.dev.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ledgerline-dev-config
+data:
+  init.sql: |
+    create database payments owner ledger;
+  ledger-outbox.json: |
+{{ .Files.Get "files/ledger-outbox.json" | replace "\"database.hostname\": \"postgres\"" "\"database.hostname\": \"ledgerline-postgres\"" | indent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ledgerline-postgres
+spec:
+  serviceName: ledgerline-postgres
+  replicas: 1
+  selector: { matchLabels: { app.kubernetes.io/name: postgres } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: postgres }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          args: ["-c", "wal_level=logical", "-c", "max_connections=300", "-c", "max_replication_slots=4", "-c", "max_wal_senders=4"]
+          env:
+            - { name: POSTGRES_USER, value: ledger }
+            - { name: POSTGRES_PASSWORD, value: ledger }
+            - { name: POSTGRES_DB, value: ledger }
+          ports: [{ name: pg, containerPort: 5432 }]
+          readinessProbe:
+            exec: { command: ["sh", "-c", "pg_isready -U ledger && psql -U ledger -lqt | grep -qw payments"] }
+            periodSeconds: 2
+          volumeMounts:
+            - { name: init, mountPath: /docker-entrypoint-initdb.d }
+            - { name: data, mountPath: /var/lib/postgresql/data }
+      volumes:
+        - name: init
+          configMap: { name: ledgerline-dev-config, items: [{ key: init.sql, path: init.sql }] }
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ledgerline-postgres
+spec:
+  selector: { app.kubernetes.io/name: postgres }
+  ports: [{ name: pg, port: 5432, targetPort: pg }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ledgerline-kafka
+spec:
+  serviceName: ledgerline-kafka
+  replicas: 1
+  selector: { matchLabels: { app.kubernetes.io/name: kafka } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: kafka }
+    spec:
+      containers:
+        - name: kafka
+          image: apache/kafka:4.1.0
+          env:
+            - { name: KAFKA_NODE_ID, value: "1" }
+            - { name: KAFKA_PROCESS_ROLES, value: "broker,controller" }
+            - { name: KAFKA_LISTENERS, value: "PLAINTEXT://:9092,CONTROLLER://:9093" }
+            - { name: KAFKA_ADVERTISED_LISTENERS, value: "PLAINTEXT://ledgerline-kafka:9092" }
+            - { name: KAFKA_CONTROLLER_LISTENER_NAMES, value: CONTROLLER }
+            - { name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP, value: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT" }
+            - { name: KAFKA_CONTROLLER_QUORUM_VOTERS, value: "1@localhost:9093" }
+            - { name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR, value: "1" }
+            - { name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR, value: "1" }
+            - { name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR, value: "1" }
+            - { name: KAFKA_AUTO_CREATE_TOPICS_ENABLE, value: "true" }
+            - { name: KAFKA_NUM_PARTITIONS, value: "3" }
+          ports: [{ name: kafka, containerPort: 9092 }]
+          readinessProbe:
+            exec: { command: ["sh", "-c", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null"] }
+            periodSeconds: 5
+            timeoutSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ledgerline-kafka
+spec:
+  selector: { app.kubernetes.io/name: kafka }
+  ports: [{ name: kafka, port: 9092, targetPort: kafka }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ledgerline-connect
+spec:
+  replicas: 1
+  selector: { matchLabels: { app.kubernetes.io/name: connect } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: connect }
+    spec:
+      containers:
+        - name: connect
+          image: quay.io/debezium/connect:3.3
+          env:
+            - { name: BOOTSTRAP_SERVERS, value: "ledgerline-kafka:9092" }
+            - { name: GROUP_ID, value: ledgerline-connect }
+            - { name: CONFIG_STORAGE_TOPIC, value: connect_configs }
+            - { name: OFFSET_STORAGE_TOPIC, value: connect_offsets }
+            - { name: STATUS_STORAGE_TOPIC, value: connect_statuses }
+            - { name: CONFIG_STORAGE_REPLICATION_FACTOR, value: "1" }
+            - { name: OFFSET_STORAGE_REPLICATION_FACTOR, value: "1" }
+            - { name: STATUS_STORAGE_REPLICATION_FACTOR, value: "1" }
+          ports: [{ name: rest, containerPort: 8083 }]
+          readinessProbe:
+            httpGet: { path: /connectors, port: rest }
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ledgerline-connect
+spec:
+  selector: { app.kubernetes.io/name: connect }
+  ports: [{ name: rest, port: 8083, targetPort: rest }]
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ledgerline-create-topics
+spec:
+  backoffLimit: 30
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: topics
+          image: apache/kafka:4.1.0
+          command: ["sh", "-c"]
+          args:
+            - >-
+              for t in ledger.journal_entry ledger.hold ledger.anomalies; do
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server ledgerline-kafka:9092 --create --if-not-exists
+              --topic $t --partitions 3 --replication-factor 1 || exit 1; done
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ledgerline-register-outbox-connector
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: 30
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: register
+          image: curlimages/curl:8.11.1
+          # The connector needs the outbox table, which the ledger's Flyway migration creates.
+          command: ["sh", "-c"]
+          args:
+            - >-
+              until curl -sf http://ledgerline-ledger:{{ .Values.services.ledger.port }}/actuator/health/readiness; do sleep 3; done;
+              curl -sf -X PUT -H 'Content-Type: application/json'
+              --data @/config/ledger-outbox.json http://ledgerline-connect:8083/connectors/ledger-outbox/config
+          volumeMounts:
+            - { name: config, mountPath: /config }
+      volumes:
+        - name: config
+          configMap: { name: ledgerline-dev-config, items: [{ key: ledger-outbox.json, path: ledger-outbox.json }] }
+{{- end }}
