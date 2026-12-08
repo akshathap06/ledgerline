@@ -105,6 +105,7 @@ class LedgerInvariantProperties {
             }
         }
 
+        store.setCommitHook(null); // disarm any crash still pending so the checks below can read
         LedgerAudit.Report report = LedgerAudit.run(store.journal(), store.accounts(), store::cachedBalance);
         assertThat(report.violations()).isEmpty();
 
