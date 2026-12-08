@@ -7,11 +7,18 @@ spring:
   grpc:
     server:
       port: ${GRPC_PORT:9090}
+      # Serve gRPC from its own Netty server, not through the servlet container that hosts actuator.
+      servlet:
+        enabled: false
 
 server:
   port: ${PORT:8082}
 
 management:
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
   endpoints:
     web:
       exposure:

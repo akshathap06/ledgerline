@@ -1,0 +1,161 @@
+# Full Ledgerline stack on one machine.
+#
+#   ./gradlew bootJar
+#   docker compose up -d --build --wait postgres kafka connect ledger fx payments reconciler
+#   docker compose run --rm connect-init      # registers the Debezium outbox connector
+#
+# Ledger API     http://localhost:8081   (POST /v1/transfers, GET /v1/audit)
+# FX (HTTP mgmt) http://localhost:8082   (gRPC on fx:9090 inside the network)
+# Payments API   http://localhost:8083   (POST /v1/payments)
+# Reconciler     http://localhost:8084   (GET /v1/reconciliation/compare)
+# Grafana        http://localhost:3000   (with --profile observability)
+
+name: ledgerline
+
+x-spring-service: &spring-service
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO- http://localhost:$${PORT}/actuator/health/readiness | grep -q UP"]
+    interval: 3s
+    timeout: 3s
+    retries: 40
+    start_period: 10s
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_connections=300",
+              "-c", "max_replication_slots=4", "-c", "max_wal_senders=4"]
+    environment:
+      POSTGRES_USER: ledger
+      POSTGRES_PASSWORD: ledger
+      POSTGRES_DB: ledger
+    volumes:
+      - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledger -d ledger && psql -U ledger -lqt | cut -d '|' -f 1 | grep -qw payments"]
+      interval: 2s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:4.1.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null"]
+      interval: 3s
+      retries: 40
+
+  kafka-init:
+    image: apache/kafka:4.1.0
+    depends_on:
+      kafka: { condition: service_healthy }
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        for t in ledger.journal_entry ledger.hold ledger.anomalies; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic $$t --partitions 3 --replication-factor 1
+        done
+
+  connect:
+    image: quay.io/debezium/connect:3.3
+    depends_on:
+      kafka: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: ledgerline-connect
+      CONFIG_STORAGE_TOPIC: connect_configs
+      OFFSET_STORAGE_TOPIC: connect_offsets
+      STATUS_STORAGE_TOPIC: connect_statuses
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8083/connectors > /dev/null"]
+      interval: 3s
+      retries: 60
+
+  connect-init:
+    image: curlimages/curl:8.11.1
+    depends_on:
+      connect: { condition: service_healthy }
+      ledger: { condition: service_healthy }
+    volumes:
+      - ./deploy/debezium/ledger-outbox.json:/config/ledger-outbox.json:ro
+    command: ["-sf", "-X", "PUT", "-H", "Content-Type: application/json",
+              "--data", "@/config/ledger-outbox.json", "http://connect:8083/connectors/ledger-outbox/config"]
+
+  ledger:
+    <<: *spring-service
+    build: { context: ., dockerfile: deploy/Dockerfile, args: { JAR: ledger-service/build/libs/ledger-service-0.1.0-SNAPSHOT.jar } }
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PORT: 8081
+      LEDGER_DB_URL: jdbc:postgresql://postgres:5432/ledger
+      LEDGER_DB_POOL: 40
+    ports: ["8081:8081"]
+
+  fx:
+    <<: *spring-service
+    build: { context: ., dockerfile: deploy/Dockerfile, args: { JAR: fx-service/build/libs/fx-service-0.1.0-SNAPSHOT.jar } }
+    environment:
+      PORT: 8082
+      GRPC_PORT: 9090
+    ports: ["8082:8082"]
+
+  payments:
+    <<: *spring-service
+    build: { context: ., dockerfile: deploy/Dockerfile, args: { JAR: payments-service/build/libs/payments-service-0.1.0-SNAPSHOT.jar } }
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PORT: 8083
+      PAYMENTS_DB_URL: jdbc:postgresql://postgres:5432/payments
+      LEDGER_URL: http://ledger:8081
+      FX_TARGET: static://fx:9090
+    ports: ["8083:8083"]
+
+  reconciler:
+    <<: *spring-service
+    build: { context: ., dockerfile: deploy/Dockerfile, args: { JAR: reconciler/build/libs/reconciler-0.1.0-SNAPSHOT.jar } }
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      PORT: 8084
+      KAFKA_BOOTSTRAP: kafka:9092
+      LEDGER_URL: http://ledger:8081
+    ports: ["8084:8084"]
+
+  # --- Observability (docker compose --profile observability up) ------------------------------
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    profiles: [observability]
+    volumes:
+      - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["9091:9090"]
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    profiles: [observability]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/ledgerline.json
+    volumes:
+      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3000:3000"]

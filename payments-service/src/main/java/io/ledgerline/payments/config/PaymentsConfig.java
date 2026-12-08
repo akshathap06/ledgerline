@@ -8,6 +8,7 @@ import io.ledgerline.payments.saga.PaymentSaga;
 import io.ledgerline.payments.saga.Payments;
 import io.ledgerline.payments.saga.Ports;
 import io.ledgerline.payments.saga.SagaEngine;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.net.http.HttpClient;
@@ -35,8 +36,8 @@ class PaymentsConfig {
     }
 
     @Bean
-    Ports.Store paymentStore(JdbcClient jdbc, PlatformTransactionManager txManager) {
-        return new PostgresPaymentStore(jdbc, txManager);
+    Ports.Store paymentStore(JdbcClient jdbc, PlatformTransactionManager txManager, MeterRegistry meters) {
+        return new MeteredPaymentStore(new PostgresPaymentStore(jdbc, txManager), meters);
     }
 
     @Bean

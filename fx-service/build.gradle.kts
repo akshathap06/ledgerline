@@ -10,6 +10,7 @@ dependencies {
     implementation(project(":contracts"))
     implementation(project(":ledger-domain"))
     implementation("org.springframework.boot:spring-boot-starter-grpc-server")
+    implementation("org.springframework.boot:spring-boot-starter-webmvc") // health and metrics endpoints
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
 
@@ -19,3 +20,6 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-grpc-server-test")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
+
+// Only the executable Boot jar is needed.
+tasks.named<Jar>("jar") { enabled = false }
