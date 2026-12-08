@@ -8,7 +8,8 @@ COPY ${JAR} app.jar
 RUN java -Djarmode=tools -jar app.jar extract --layers --launcher --destination extracted
 
 FROM eclipse-temurin:21-jre-alpine
-RUN addgroup -S app && adduser -S app -G app
+# libstdc++ is needed by RocksDB, the native state store under Kafka Streams.
+RUN apk add --no-cache libstdc++ && addgroup -S app && adduser -S app -G app
 WORKDIR /app
 COPY --from=extract /build/extracted/dependencies/ ./
 COPY --from=extract /build/extracted/spring-boot-loader/ ./
