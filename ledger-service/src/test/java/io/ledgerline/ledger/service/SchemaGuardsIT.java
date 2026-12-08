@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -71,14 +72,14 @@ class SchemaGuardsIT {
             UUID e = entry();
             posting(e, 1, bank, "USD", "DEBIT", 1000);
             posting(e, 2, alice, "USD", "CREDIT", 999);
-        })).isInstanceOf(DataAccessException.class).hasMessageContaining("unbalanced");
+        })).isInstanceOf(DataAccessException.class).rootCause().hasMessageContaining("unbalanced");
         assertThat(jdbc.sql("select count(*) from postings").query(Long.class).single()).isZero();
     }
 
     @Test
     void entryWithoutPostingsIsRejected() {
         assertThatThrownBy(() -> inTx(this::entry))
-                .isInstanceOf(DataAccessException.class).hasMessageContaining("has no postings");
+                .isInstanceOf(DataAccessException.class).rootCause().hasMessageContaining("has no postings");
     }
 
     @Test
@@ -99,8 +100,10 @@ class SchemaGuardsIT {
             posting(id[0], 2, alice, "USD", "CREDIT", 1000);
         });
         assertThatThrownBy(() -> jdbc.sql("update postings set amount = 1 where entry_id = ?").param(id[0]).update())
-                .hasMessageContaining("append-only");
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .rootCause().hasMessageContaining("append-only");
         assertThatThrownBy(() -> jdbc.sql("delete from journal_entries where id = ?").param(id[0]).update())
-                .hasMessageContaining("append-only");
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .rootCause().hasMessageContaining("append-only");
     }
 }

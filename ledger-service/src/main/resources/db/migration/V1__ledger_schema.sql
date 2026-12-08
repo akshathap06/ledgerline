@@ -144,7 +144,7 @@ create function forbid_mutation() returns trigger
 $$
 begin
     raise exception '% is append-only; post a reversing entry instead', tg_table_name
-        using errcode = 'insufficient_privilege';
+        using errcode = 'restrict_violation';
 end;
 $$;
 
