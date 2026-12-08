@@ -9,3 +9,5 @@ dependencyResolutionManagement {
 
 include("ledger-domain")
 include("ledger-service")
+include("contracts")
+include("fx-service")

@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: fx-service
+  threads:
+    virtual:
+      enabled: true
+  grpc:
+    server:
+      port: ${GRPC_PORT:9090}
+
+server:
+  port: ${PORT:8082}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+ledgerline:
+  fx:
+    quote-ttl: 30s
+    spread-bps: 25
+    volatility: 0.0004

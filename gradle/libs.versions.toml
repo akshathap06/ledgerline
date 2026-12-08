@@ -5,6 +5,7 @@ assertj = "3.27.6"
 archunit = "1.4.1"
 spring-boot = "4.1.2"
 spring-dependency-management = "1.1.7"
+protobuf-plugin = "0.9.6"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -18,3 +19,4 @@ archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
 spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "spring-dependency-management" }
+protobuf = { id = "com.google.protobuf", version.ref = "protobuf-plugin" }
