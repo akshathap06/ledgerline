@@ -56,7 +56,10 @@ spec:
             {{- include "ledgerline.env" $ctx | nindent 12 }}
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }   # Tomcat work dirs and RocksDB state
           startupProbe:
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 3
@@ -72,6 +75,9 @@ spec:
               sleep: { seconds: 5 }   # let endpoints drop the pod before shutdown begins
           resources:
             {{- toYaml $svc.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
