@@ -1,0 +1,75 @@
+name: e2e
+
+# Boots the whole stack in Docker Compose, then:
+#   1. chaos: payments flow while containers are killed, paused and restarted; every wallet is
+#      checked to the cent and the Kafka-side reconciler must agree with the ledger;
+#   2. load: k6 drives ledger transfers and full payment sagas, and records throughput/latency.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Chaos and load
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build service jars
+        run: ./gradlew bootJar --no-daemon
+
+      - name: Start the stack
+        run: docker compose up -d --build --wait --wait-timeout 300
+
+      - name: Wait for Debezium connector
+        run: |
+          for i in $(seq 1 60); do
+            state=$(docker compose exec -T connect curl -s http://localhost:8083/connectors/ledger-outbox/status | python3 -c "import json,sys; print(json.load(sys.stdin)['connector']['state'])" 2>/dev/null || true)
+            echo "connector: $state"; [ "$state" = "RUNNING" ] && exit 0; sleep 2
+          done
+          docker compose logs connect connect-init | tail -100; exit 1
+
+      - name: Chaos run (kill, pause, restart while paying)
+        run: python3 scripts/e2e.py --payments 400 --chaos --out results-chaos.json
+
+      - name: Load test (k6)
+        run: |
+          mkdir -p loadtest/out
+          docker run --rm --network host -v "$PWD/loadtest:/scripts" grafana/k6:latest run \
+            --summary-export /scripts/out/k6-summary.json /scripts/ledgerline.js
+
+      - name: Post-load audit
+        run: python3 scripts/e2e.py --payments 50 --out results-after-load.json
+
+      - name: Benchmark report
+        if: always()
+        run: python3 scripts/bench_report.py loadtest/out/k6-summary.json results-chaos.json >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: |
+            results-*.json
+            loadtest/out/
+
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 300

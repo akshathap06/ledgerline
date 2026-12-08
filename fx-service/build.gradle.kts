@@ -19,3 +19,6 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-grpc-server-test")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
+
+// Only the executable Boot jar is needed.
+tasks.named<Jar>("jar") { enabled = false }

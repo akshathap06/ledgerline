@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: reconciler
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    streams:
+      application-id: ledgerline-reconciler
+      state-dir: ${STREAMS_STATE_DIR:/tmp/ledgerline-reconciler}
+      properties:
+        processing.guarantee: exactly_once_v2
+        commit.interval.ms: 200
+        replication.factor: ${STREAMS_REPLICATION:1}
+
+server:
+  port: ${PORT:8084}
+
+ledgerline:
+  ledger:
+    base-url: ${LEDGER_URL:http://localhost:8081}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true

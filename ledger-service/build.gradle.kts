@@ -24,3 +24,6 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
+
+// Only the executable Boot jar is needed.
+tasks.named<Jar>("jar") { enabled = false }

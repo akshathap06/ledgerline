@@ -28,3 +28,6 @@ dependencies {
     testImplementation(libs.archunit.junit5)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
+
+// Only the executable Boot jar is needed.
+tasks.named<Jar>("jar") { enabled = false }
