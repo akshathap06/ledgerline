@@ -80,11 +80,17 @@ metadata:
   labels:
     {{- include "ledgerline.labels" $ | nindent 4 }}
 spec:
+  type: {{ $.Values.serviceType }}
   selector:
     app.kubernetes.io/part-of: ledgerline
     app.kubernetes.io/name: {{ $name }}
   ports:
-    - { name: http, port: {{ $svc.port }}, targetPort: http }
+    - name: http
+      port: {{ $svc.port }}
+      targetPort: http
+      {{- if eq $.Values.serviceType "NodePort" }}
+      nodePort: {{ $svc.nodePort }}
+      {{- end }}
     {{- if $svc.grpcPort }}
     - { name: grpc, port: {{ $svc.grpcPort }}, targetPort: grpc }
     {{- end }}

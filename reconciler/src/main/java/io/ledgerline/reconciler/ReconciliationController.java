@@ -85,23 +85,30 @@ class ReconciliationController {
         ReadOnlyKeyValueStore<String, Long> meta = kafkaStreams.store(
                 StoreQueryParameters.fromNameAndType(ReconcilerTopology.META_STORE, QueryableStoreTypes.keyValueStore()));
 
+        // Stores are sharded by input partition: one shard per stream task. A key such as
+        // "USD:debits" exists once per shard, so totals are summed across every shard.
+        Map<String, Long> totalsByKey = sumAcrossShards(totals);
+        Map<String, Long> metaByKey = sumAcrossShards(meta);
+
         Map<String, long[]> raw = new TreeMap<>();
-        try (KeyValueIterator<String, Long> it = totals.all()) {
-            while (it.hasNext()) {
-                KeyValue<String, Long> kv = it.next();
-                String[] parts = kv.key.split(":");
-                long[] dc = raw.computeIfAbsent(parts[0], c -> new long[2]);
-                dc["debits".equals(parts[1]) ? 0 : 1] = kv.value;
-            }
-        }
+        totalsByKey.forEach((key, value) -> {
+            String[] parts = key.split(":");
+            raw.computeIfAbsent(parts[0], c -> new long[2])["debits".equals(parts[1]) ? 0 : 1] += value;
+        });
         Map<String, CurrencyTotals> currencies = new TreeMap<>();
         raw.forEach((c, dc) -> currencies.put(c, new CurrencyTotals(dc[0], dc[1], dc[0] - dc[1])));
-        return Optional.of(new Report(kafkaStreams.state().name(), value(meta, "entries"), value(meta, "duplicates"),
-                value(meta, "anomalies"), currencies));
+        return Optional.of(new Report(kafkaStreams.state().name(), metaByKey.getOrDefault("entries", 0L),
+                metaByKey.getOrDefault("duplicates", 0L), metaByKey.getOrDefault("anomalies", 0L), currencies));
     }
 
-    private static long value(ReadOnlyKeyValueStore<String, Long> store, String key) {
-        Long v = store.get(key);
-        return v == null ? 0 : v;
+    private static Map<String, Long> sumAcrossShards(ReadOnlyKeyValueStore<String, Long> store) {
+        Map<String, Long> sums = new TreeMap<>();
+        try (KeyValueIterator<String, Long> it = store.all()) {
+            while (it.hasNext()) {
+                KeyValue<String, Long> kv = it.next();
+                sums.merge(kv.key, kv.value, Long::sum);
+            }
+        }
+        return sums;
     }
 }

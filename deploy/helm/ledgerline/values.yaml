@@ -16,9 +16,13 @@ postgres:
 kafka:
   bootstrap: ledgerline-kafka:9092
 
+# NodePort lets a local k3d/kind cluster expose the APIs on fixed host ports (see the k8s CI job).
+serviceType: ClusterIP
+
 services:
   ledger:
     enabled: true
+    nodePort: 30081
     image: ledgerline/ledger-service
     port: 8081
     replicas: 2
@@ -30,6 +34,7 @@ services:
       LEDGER_DB_POOL: "20"
   fx:
     enabled: true
+    nodePort: 30082
     image: ledgerline/fx-service
     port: 8082
     grpcPort: 9090
@@ -40,6 +45,7 @@ services:
     autoscaling: { enabled: false }
   payments:
     enabled: true
+    nodePort: 30083
     image: ledgerline/payments-service
     port: 8083
     replicas: 2
@@ -49,6 +55,7 @@ services:
     autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 6, targetCPU: 70 }
   reconciler:
     enabled: true
+    nodePort: 30084
     image: ledgerline/reconciler
     port: 8084
     replicas: 1

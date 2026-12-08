@@ -109,7 +109,7 @@ def to_minor(value, currency):
 
 
 class Chaos(threading.Thread):
-    """Kills, pauses and restarts containers while payments are in flight."""
+    """Kills, pauses and restarts containers (Docker Compose) or pods (Kubernetes) mid-flight."""
 
     ACTIONS = [
         ("kill -s KILL payments, then start", ["kill", "-s", "KILL", "payments"], ["start", "payments"]),
@@ -119,9 +119,20 @@ class Chaos(threading.Thread):
         ("restart reconciler", ["restart", "reconciler"], None),
     ]
 
-    def __init__(self, project):
+    K8S_ACTIONS = [
+        ("force-delete a payments pod", "payments", "kill"),
+        ("force-delete a ledger pod", "ledger", "kill"),
+        ("force-delete the fx pod", "fx", "kill"),
+        ("rolling restart of ledger", "ledger", "rollout"),
+        ("rolling restart of payments", "payments", "rollout"),
+        ("delete the Debezium connect pod", "connect", "kill"),
+        ("delete the reconciler pod", "reconciler", "kill"),
+    ]
+
+    def __init__(self, project, backend="compose"):
         super().__init__(daemon=True)
         self.project = project
+        self.backend = backend
         self.stop = threading.Event()
         self.log = []
 
@@ -129,9 +140,27 @@ class Chaos(threading.Thread):
         subprocess.run(["docker", "compose", "-p", self.project] + args, check=False,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+    def kubectl(self, args):
+        subprocess.run(["kubectl"] + args, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def k8s(self, rnd, app, how):
+        if how == "rollout":
+            self.kubectl(["rollout", "restart", f"deployment/ledgerline-{app}"])
+            return
+        pods = subprocess.run(["kubectl", "get", "pods", "-l", f"app.kubernetes.io/name={app}", "-o", "name"],
+                              capture_output=True, text=True).stdout.split()
+        if pods:
+            self.kubectl(["delete", rnd.choice(pods), "--grace-period=0", "--force", "--wait=false"])
+
     def run(self):
         rnd = random.Random(7)
         while not self.stop.wait(rnd.uniform(3, 6)):
+            if self.backend == "k8s":
+                name, app, how = rnd.choice(self.K8S_ACTIONS)
+                self.log.append({"at": round(time.time(), 1), "action": name})
+                print(f"  chaos: {name}", flush=True)
+                self.k8s(rnd, app, how)
+                continue
             name, first, then = rnd.choice(self.ACTIONS)
             self.log.append({"at": round(time.time(), 1), "action": name})
             print(f"  chaos: {name}", flush=True)
@@ -148,6 +177,7 @@ def main():
     ap.add_argument("--concurrency", type=int, default=16)
     ap.add_argument("--chaos", action="store_true")
     ap.add_argument("--project", default="ledgerline")
+    ap.add_argument("--backend", choices=["compose", "k8s"], default="compose")
     ap.add_argument("--out", default="e2e-summary.json")
     args = ap.parse_args()
 
@@ -177,7 +207,7 @@ def main():
         plan.append({"key": f"e2e-{run}-{i}", "payer": payer, "payee": payee,
                      "amount": {"value": f"{cents // 100}.{cents % 100:02d}", "currency": src}, "targetCurrency": dst})
 
-    chaos = Chaos(args.project) if args.chaos else None
+    chaos = Chaos(args.project, args.backend) if args.chaos else None
     if chaos:
         chaos.start()
 
@@ -207,7 +237,7 @@ def main():
         time.sleep(5)
         chaos.stop.set()
         chaos.join()
-        for svc in ("payments", "ledger", "fx"):
+        for svc in (("payments", "ledger", "fx") if args.backend == "compose" else ()):
             subprocess.run(["docker", "compose", "-p", args.project, "start", svc], check=False, stdout=subprocess.DEVNULL)
             subprocess.run(["docker", "compose", "-p", args.project, "unpause", svc], check=False,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
