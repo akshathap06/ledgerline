@@ -1,0 +1,25 @@
+# API error codes
+
+Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem responses with a stable
+machine-readable `code` property.
+
+| Code | HTTP | Meaning | Retry? |
+| --- | --- | --- | --- |
+| `missing_header` | 400 | `Idempotency-Key` header missing on a write | Fix the request |
+| `invalid_request` | 400 | Malformed body, unknown currency, too many decimals | Fix the request |
+| <a id="account_not_found"></a>`account_not_found` | 404 | No such account | No |
+| <a id="hold_not_found"></a>`hold_not_found` | 404 | No such hold | No |
+| <a id="account_already_exists"></a>`account_already_exists` | 409 | Opening an account id that exists | No (treat as success if it was yours) |
+| <a id="account_not_open"></a>`account_not_open` | 409 | Account is frozen or closed | No |
+| <a id="hold_not_pending"></a>`hold_not_pending` | 409 | Hold already captured or voided | No |
+| <a id="hold_expired"></a>`hold_expired` | 409 | Hold passed its expiry before capture | No |
+| <a id="idempotency_conflict"></a>`idempotency_conflict` | 422 | Key reused with a different request body | No |
+| <a id="insufficient_funds"></a>`insufficient_funds` | 422 | Available balance (posted − holds) too low | No |
+| <a id="currency_mismatch"></a>`currency_mismatch` | 422 | Amount currency differs from the account's | No |
+| <a id="invalid_amount"></a>`invalid_amount` | 422 | Zero or negative amount | No |
+| <a id="unbalanced_entry"></a>`unbalanced_entry` | 422 | Debits ≠ credits in some currency | No |
+| <a id="capture_exceeds_hold"></a>`capture_exceeds_hold` | 422 | Capture larger than the hold | No |
+| (any) | 5xx | Server or dependency failure | **Yes, with the same Idempotency-Key** |
+
+A successful retry of an earlier request returns `200` (not `201`) with the original result and
+the header `Idempotent-Replayed: true`.

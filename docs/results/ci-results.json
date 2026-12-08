@@ -1,0 +1,140 @@
+{
+  "load": {
+    "run": "https://github.com/akshathap06/ledgerline/actions/runs/48045532684",
+    "runner": "GitHub-hosted ubuntu-latest (4 vCPU), shared by Postgres, Kafka, Debezium, 4 services and k6",
+    "duration_per_flow_s": 45,
+    "vus_per_flow": 32,
+    "transfer": {
+      "requests": 18870,
+      "rate_per_s": 419,
+      "p50_ms": 64.25,
+      "p90_ms": 130.92,
+      "p95_ms": 160.61,
+      "p99_ms": 243.79,
+      "max_ms": 936.95,
+      "http_errors": 0
+    },
+    "payment": {
+      "requests": 4058,
+      "rate_per_s": 90,
+      "p50_ms": 207.22,
+      "p90_ms": 793.63,
+      "p95_ms": 976.77,
+      "p99_ms": 1470,
+      "max_ms": 2400,
+      "http_errors": 0,
+      "completed_synchronously_pct": 99.7
+    }
+  },
+  "chaos_compose": {
+    "payments": 571,
+    "client_retries": 114,
+    "states": {
+      "COMPLETED": 513,
+      "FAILED": 58
+    },
+    "chaos_events": [
+      {
+        "action": "kill -s KILL ledger, then start"
+      },
+      {
+        "action": "restart reconciler"
+      },
+      {
+        "action": "restart reconciler"
+      },
+      {
+        "action": "restart reconciler"
+      },
+      {
+        "action": "kill -s KILL payments, then start"
+      },
+      {
+        "action": "kill -s KILL payments, then start"
+      },
+      {
+        "action": "restart reconciler"
+      },
+      {
+        "action": "kill -s KILL ledger, then start"
+      },
+      {
+        "action": "kill -s KILL payments, then start"
+      }
+    ],
+    "submit_seconds": 65.7,
+    "settle_seconds": 99.9,
+    "wallets_checked": 24,
+    "ledger_audit_balanced": true,
+    "reconciler": {
+      "entries": 806,
+      "duplicatesDropped": 0,
+      "anomalies": 0
+    },
+    "problems": [],
+    "run": "https://github.com/akshathap06/ledgerline/actions/runs/48045532684"
+  },
+  "chaos_kubernetes": {
+    "payments": 381,
+    "client_retries": 76,
+    "states": {
+      "COMPLETED": 337,
+      "FAILED": 44
+    },
+    "chaos_events": [
+      {
+        "action": "force-delete a ledger pod"
+      },
+      {
+        "action": "force-delete a payments pod"
+      },
+      {
+        "action": "force-delete a payments pod"
+      },
+      {
+        "action": "rolling restart of ledger"
+      },
+      {
+        "action": "force-delete a ledger pod"
+      },
+      {
+        "action": "force-delete a payments pod"
+      },
+      {
+        "action": "delete the Debezium connect pod"
+      },
+      {
+        "action": "rolling restart of ledger"
+      },
+      {
+        "action": "force-delete a ledger pod"
+      },
+      {
+        "action": "force-delete a ledger pod"
+      },
+      {
+        "action": "rolling restart of payments"
+      },
+      {
+        "action": "force-delete the fx pod"
+      },
+      {
+        "action": "rolling restart of payments"
+      },
+      {
+        "action": "force-delete the fx pod"
+      }
+    ],
+    "submit_seconds": 60.1,
+    "settle_seconds": 77.9,
+    "wallets_checked": 24,
+    "ledger_audit_balanced": true,
+    "reconciler": {
+      "entries": 530,
+      "duplicatesDropped": 0,
+      "anomalies": 0
+    },
+    "problems": [],
+    "run": "https://github.com/akshathap06/ledgerline/actions/runs/48045532623"
+  }
+}
