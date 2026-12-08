@@ -13,6 +13,7 @@ import io.ledgerline.ledger.domain.Ids.AccountId;
 import io.ledgerline.ledger.domain.Ids.HoldId;
 import io.ledgerline.ledger.domain.JournalEntry;
 import io.ledgerline.ledger.domain.LedgerEvent;
+import io.ledgerline.ledger.domain.LedgerException;
 import io.ledgerline.ledger.domain.Money;
 import io.ledgerline.ledger.domain.Posting;
 import java.sql.ResultSet;
@@ -27,6 +28,7 @@ import java.util.SortedSet;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -98,6 +100,16 @@ public final class PostgresLedgerStore implements LedgerStore {
         @Override
         public void createAccount(Account account) {
             long overdraft = account.policy() instanceof BalancePolicy.Overdraft o ? o.limitMinor() : 0;
+            try {
+                insertAccount(account, overdraft);
+            } catch (DuplicateKeyException race) {
+                // Two concurrent opens of the same id: the loser gets the same answer as a sequential retry.
+                throw new LedgerException.AccountAlreadyExists(account.id());
+            }
+            jdbc.sql("insert into account_balances (account_id) values (:id)").param("id", account.id().value()).update();
+        }
+
+        private void insertAccount(Account account, long overdraft) {
             jdbc.sql("""
                     insert into accounts (id, owner_ref, currency, kind, policy, overdraft_limit, status)
                     values (:id, :owner, :currency, :kind, :policy, :overdraft, :status)
@@ -110,7 +122,6 @@ public final class PostgresLedgerStore implements LedgerStore {
                     .param("overdraft", overdraft)
                     .param("status", account.status().name())
                     .update();
-            jdbc.sql("insert into account_balances (account_id) values (:id)").param("id", account.id().value()).update();
         }
 
         @Override

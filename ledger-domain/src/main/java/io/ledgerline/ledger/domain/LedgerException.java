@@ -28,6 +28,12 @@ public abstract sealed class LedgerException extends RuntimeException {
         }
     }
 
+    public static final class AccountAlreadyExists extends LedgerException {
+        public AccountAlreadyExists(AccountId id) {
+            super("account_already_exists", "account " + id + " already exists");
+        }
+    }
+
     public static final class AccountNotOpen extends LedgerException {
         public AccountNotOpen(AccountId id, Account.Status status) {
             super("account_not_open", "account " + id + " is " + status);

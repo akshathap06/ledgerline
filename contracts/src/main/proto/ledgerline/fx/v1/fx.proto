@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package ledgerline.fx.v1;
+
+option java_multiple_files = true;
+option java_package = "io.ledgerline.contracts.fx.v1";
+option java_outer_classname = "FxProto";
+
+// Foreign-exchange quotes. A quote locks a rate for a short time; the payments saga converts
+// money only at a quoted rate, and only while the quote is still valid.
+service FxService {
+  // Locks the current rate for source -> target and returns the converted amount.
+  rpc CreateQuote(CreateQuoteRequest) returns (Quote);
+
+  // Re-reads a quote. Fails with FAILED_PRECONDITION once the quote has expired, and with
+  // NOT_FOUND for an unknown id.
+  rpc GetQuote(GetQuoteRequest) returns (Quote);
+}
+
+message CreateQuoteRequest {
+  string source_currency = 1;      // ISO 4217, e.g. "USD"
+  string target_currency = 2;
+  int64 source_amount_minor = 3;   // amount to convert, in minor units of source_currency
+}
+
+message GetQuoteRequest {
+  string quote_id = 1;
+}
+
+message Quote {
+  string quote_id = 1;
+  string source_currency = 2;
+  string target_currency = 3;
+  int64 source_amount_minor = 4;
+  int64 target_amount_minor = 5;   // rounded half-even to the target currency's minor unit
+  string rate = 6;                 // decimal string, target units per source unit
+  int64 expires_at_epoch_ms = 7;
+}

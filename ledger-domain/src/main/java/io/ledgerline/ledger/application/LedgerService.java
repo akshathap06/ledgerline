@@ -63,7 +63,7 @@ public final class LedgerService {
     public void openAccount(Account account) {
         store.inTransaction(Optional.empty(), new TreeSet<>(), tx -> {
             if (tx.account(account.id()).isPresent()) {
-                throw new IllegalStateException("account " + account.id() + " already exists");
+                throw new LedgerException.AccountAlreadyExists(account.id());
             }
             tx.createAccount(account);
             return null;

@@ -145,6 +145,12 @@ public abstract class LedgerStoreContract {
     }
 
     @Test
+    void openingAnExistingAccountIsRejected() {
+        assertThatThrownBy(() -> ledger.openAccount(Account.customerWallet(alice, "alice-again", Currency.USD)))
+                .isInstanceOf(LedgerException.AccountAlreadyExists.class);
+    }
+
+    @Test
     void frozenAccountRejectsPostings() {
         AccountId frozen = newId();
         ledger.openAccount(new Account(frozen, "mallory", Currency.USD, AccountKind.LIABILITY,

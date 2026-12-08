@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: payments-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${PAYMENTS_DB_URL:jdbc:postgresql://localhost:5432/payments}
+    username: ${PAYMENTS_DB_USER:ledger}
+    password: ${PAYMENTS_DB_PASSWORD:ledger}
+    hikari:
+      maximum-pool-size: ${PAYMENTS_DB_POOL:20}
+  grpc:
+    client:
+      channel:
+        fx:
+          target: ${FX_TARGET:static://localhost:9090}
+
+server:
+  port: ${PORT:8083}
+  shutdown: graceful
+
+ledgerline:
+  ledger:
+    base-url: ${LEDGER_URL:http://localhost:8081}
+    timeout: 2s
+  fx:
+    deadline: 2s
+  saga:
+    max-attempts: 8
+    base-delay: 200ms
+    max-delay: 30s
+    worker:
+      enabled: true
+      poll-interval: 500ms
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
