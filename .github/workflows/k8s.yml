@@ -1,0 +1,78 @@
+name: k8s
+
+# Deploys the Helm chart into a throwaway k3d (k3s-in-Docker) cluster on the CI runner, then runs
+# the chaos checker with pod deletions and rolling restarts. Costs nothing: no cloud account.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k8s-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  helm:
+    name: Helm on k3d
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - uses: azure/setup-helm@v4
+
+      - name: Lint and render the chart
+        run: |
+          helm lint deploy/helm/ledgerline --set dev.enabled=true --strict
+          helm template ledgerline deploy/helm/ledgerline --set dev.enabled=true > /dev/null
+          # Production values must refuse to render without a database secret.
+          ! helm template ledgerline deploy/helm/ledgerline > /dev/null 2>&1
+
+      - name: Build images
+        run: |
+          ./gradlew bootJar --no-daemon
+          for m in ledger-service fx-service payments-service reconciler; do
+            docker build -q -f deploy/Dockerfile --build-arg JAR=$m/build/libs/$m-0.1.0-SNAPSHOT.jar -t ledgerline/$m:0.1.0 .
+          done
+
+      - name: Create k3d cluster
+        run: |
+          curl -s https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh | bash
+          k3d cluster create ledgerline --agents 2 --wait \
+            -p "8081:30081@server:0" -p "8083:30083@server:0" -p "8084:30084@server:0"
+          k3d image import -c ledgerline ledgerline/ledger-service:0.1.0 ledgerline/fx-service:0.1.0 \
+            ledgerline/payments-service:0.1.0 ledgerline/reconciler:0.1.0
+
+      - name: Install the chart
+        run: |
+          helm install ledgerline deploy/helm/ledgerline --set dev.enabled=true --set serviceType=NodePort \
+            --wait --timeout 10m
+          kubectl wait --for=condition=complete job/ledgerline-create-topics --timeout=5m
+          kubectl get pods -o wide
+
+      - name: Chaos run on Kubernetes (pod kills, rolling restarts)
+        run: python3 scripts/e2e.py --backend k8s --payments 400 --duration 60 --chaos --out results-k8s.json
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k8s-results
+          path: results-k8s.json
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods,jobs,svc -o wide
+          kubectl describe pods | tail -200
+          for app in ledger payments fx reconciler connect; do kubectl logs -l app.kubernetes.io/name=$app --tail=80 --prefix || true; done

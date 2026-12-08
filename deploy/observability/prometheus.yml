@@ -1,0 +1,15 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: ledgerline
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["ledger:8081"]
+        labels: { service: ledger }
+      - targets: ["fx:8082"]
+        labels: { service: fx }
+      - targets: ["payments:8083"]
+        labels: { service: payments }
+      - targets: ["reconciler:8084"]
+        labels: { service: reconciler }
