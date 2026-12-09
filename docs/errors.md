@@ -1,12 +1,26 @@
 # API error codes
 
 Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem responses with a stable
-machine-readable `code` property.
+machine-readable `code` property. The `type` URI points at this page with the code as the
+fragment, so every code below has its own anchor.
+
+```json
+{
+  "type": "https://github.com/akshathap06/ledgerline/blob/main/docs/errors.md#insufficient_funds",
+  "title": "insufficient_funds",
+  "status": 422,
+  "detail": "...",
+  "code": "insufficient_funds"
+}
+```
+
+Clients should branch on `code` (or `status`), never on `detail`, which is human-readable and may
+change.
 
 | Code | HTTP | Meaning | Retry? |
 | --- | --- | --- | --- |
-| `missing_header` | 400 | `Idempotency-Key` header missing on a write | Fix the request |
-| `invalid_request` | 400 | Malformed body, unknown currency, too many decimals | Fix the request |
+| <a id="missing_header"></a>`missing_header` | 400 | `Idempotency-Key` header missing on a write | Fix the request |
+| <a id="invalid_request"></a>`invalid_request` | 400 | Malformed body, unknown currency, too many decimals | Fix the request |
 | <a id="account_not_found"></a>`account_not_found` | 404 | No such account | No |
 | <a id="hold_not_found"></a>`hold_not_found` | 404 | No such hold | No |
 | <a id="account_already_exists"></a>`account_already_exists` | 409 | Opening an account id that exists | No (treat as success if it was yours) |
