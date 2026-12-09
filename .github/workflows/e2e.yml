@@ -5,8 +5,11 @@ name: e2e
 #      checked to the cent and the Kafka-side reconciler must agree with the ledger;
 #   2. load: k6 drives ledger transfers and full payment sagas, and records throughput/latency.
 on:
+  # Docs, ADRs and the static chaos-lab page cannot change what this job measures.
   push:
+    paths-ignore: ["**.md", "docs/**", "web/**"]
   pull_request:
+    paths-ignore: ["**.md", "docs/**", "web/**"]
   workflow_dispatch:
 
 permissions:

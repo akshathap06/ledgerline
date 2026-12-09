@@ -3,8 +3,11 @@ name: k8s
 # Deploys the Helm chart into a throwaway k3d (k3s-in-Docker) cluster on the CI runner, then runs
 # the chaos checker with pod deletions and rolling restarts. Costs nothing: no cloud account.
 on:
+  # Docs, ADRs and the static chaos-lab page cannot change what this job measures.
   push:
+    paths-ignore: ["**.md", "docs/**", "web/**"]
   pull_request:
+    paths-ignore: ["**.md", "docs/**", "web/**"]
   workflow_dispatch:
 
 permissions:
