@@ -21,6 +21,21 @@ class MoneyTest {
     }
 
     @Test
+    void acceptsTrailingZerosBeyondScaleBecauseTheyLoseNoValue() {
+        // Only non-zero digits past the currency's scale are rejected; "12.340" is still exactly 12.34.
+        assertThat(Money.of("12.340", Currency.USD).minor()).isEqualTo(1234);
+        assertThat(Money.of("500.00", Currency.JPY).minor()).isEqualTo(500);
+    }
+
+    @Test
+    void parsesNegativeAmountsAndRoundTripsThroughDecimal() {
+        Money refund = Money.of("-0.01", Currency.GBP);
+        assertThat(refund.minor()).isEqualTo(-1);
+        assertThat(refund.isNegative()).isTrue();
+        assertThat(refund.toDecimal().toPlainString()).isEqualTo("-0.01");
+    }
+
+    @Test
     void refusesToMixCurrencies() {
         Money usd = Money.of("1.00", Currency.USD);
         Money eur = Money.of("1.00", Currency.EUR);
