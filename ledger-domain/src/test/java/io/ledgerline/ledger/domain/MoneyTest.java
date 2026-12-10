@@ -49,6 +49,27 @@ class MoneyTest {
     }
 
     @Test
+    void rejectsAmountsThatDoNotFitInALongOfMinorUnits() {
+        // 92233720368547758.08 USD is Long.MAX_VALUE + 1 cents; parsing must fail, not wrap.
+        assertThatThrownBy(() -> Money.of("92233720368547758.08", Currency.USD))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(Money.of("92233720368547758.07", Currency.USD).minor()).isEqualTo(Long.MAX_VALUE);
+    }
+
+    @Test
+    void negatingTheMostNegativeAmountThrowsInsteadOfWrapping() {
+        Money min = Money.ofMinor(Long.MIN_VALUE, Currency.JPY);
+        assertThatThrownBy(min::negate).isInstanceOf(ArithmeticException.class);
+    }
+
+    @Test
+    void comparingDifferentCurrenciesIsRefused() {
+        Money usd = Money.ofMinor(100, Currency.USD);
+        Money cad = Money.ofMinor(100, Currency.CAD);
+        assertThatThrownBy(() -> usd.compareTo(cad)).isInstanceOf(LedgerException.CurrencyMismatch.class);
+    }
+
+    @Test
     void rendersWithCurrencyScale() {
         assertThat(Money.ofMinor(1234, Currency.USD)).hasToString("12.34 USD");
         assertThat(Money.ofMinor(500, Currency.JPY)).hasToString("500 JPY");
