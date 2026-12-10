@@ -20,7 +20,7 @@ change.
 | Code | HTTP | Meaning | Retry? |
 | --- | --- | --- | --- |
 | <a id="missing_header"></a>`missing_header` | 400 | `Idempotency-Key` header missing on a write | Fix the request |
-| <a id="invalid_request"></a>`invalid_request` | 400 | Malformed body, unknown currency, too many decimals | Fix the request |
+| <a id="invalid_request"></a>`invalid_request` | 400 | Malformed body, unknown currency, too many decimals, `Idempotency-Key` over 255 characters | Fix the request |
 | <a id="account_not_found"></a>`account_not_found` | 404 | No such account | No |
 | <a id="hold_not_found"></a>`hold_not_found` | 404 | No such hold | No |
 | <a id="account_already_exists"></a>`account_already_exists` | 409 | Opening an account id that exists | No (treat as success if it was yours) |
@@ -37,3 +37,12 @@ change.
 
 A successful retry of an earlier request returns `200` (not `201`) with the original result and
 the header `Idempotent-Replayed: true`.
+
+## Idempotency keys
+
+- Keys are scoped per client: the ledger pairs the key with `X-Client-Id` (or `anonymous` when
+  the header is absent), so two clients that both send `order-42` never collide.
+- A key may be at most 255 characters; a longer one is refused with `invalid_request`.
+- Two concurrent requests with the same key do not both write. The Postgres store takes a
+  transaction-scoped advisory lock on the key, so the second request waits for the first to
+  commit and then replays its result (or gets `idempotency_conflict` if its body differs).
