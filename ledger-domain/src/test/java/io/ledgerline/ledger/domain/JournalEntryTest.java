@@ -1,11 +1,13 @@
 package io.ledgerline.ledger.domain;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.ledgerline.ledger.domain.Ids.AccountId;
 import io.ledgerline.ledger.domain.Ids.EntryId;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -73,5 +75,28 @@ class JournalEntryTest {
                 .isInstanceOf(LedgerException.InvalidAmount.class);
         assertThatThrownBy(() -> Posting.credit(account(), Money.ofMinor(-5, Currency.USD)))
                 .isInstanceOf(LedgerException.InvalidAmount.class);
+    }
+
+    @Test
+    void overflowingTotalsAreRejectedInsteadOfWrappingToZero() {
+        // Three debits whose sum is exactly 2^64 would wrap a plain long back to 0 and look
+        // balanced with no credit at all. addExact must fail the entry instead.
+        assertThatThrownBy(() -> new JournalEntry(entryId(), List.of(
+                Posting.debit(account(), Money.ofMinor(Long.MAX_VALUE, Currency.USD)),
+                Posting.debit(account(), Money.ofMinor(Long.MAX_VALUE, Currency.USD)),
+                Posting.debit(account(), Money.ofMinor(2, Currency.USD))), NOW, "wrap"))
+                .isInstanceOf(ArithmeticException.class);
+    }
+
+    @Test
+    void postingsAreDefensivelyCopied() {
+        Money ten = Money.of("10.00", Currency.USD);
+        List<Posting> legs = new ArrayList<>(List.of(Posting.debit(account(), ten), Posting.credit(account(), ten)));
+        JournalEntry entry = new JournalEntry(entryId(), legs, NOW, "copy");
+
+        legs.add(Posting.debit(account(), ten));
+
+        assertThat(entry.postings()).hasSize(2);
+        assertThatThrownBy(() -> entry.postings().clear()).isInstanceOf(UnsupportedOperationException.class);
     }
 }
