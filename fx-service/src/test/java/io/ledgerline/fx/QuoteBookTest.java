@@ -38,6 +38,18 @@ class QuoteBookTest {
     }
 
     @Test
+    void quoteIsStillLiveOneNanosecondBeforeExpiry() {
+        QuoteBook.Quote quote = book.create(Currency.USD, Currency.EUR, 100_00);
+
+        clock.advance(Duration.ofSeconds(30).minusNanos(1));
+        assertThat(book.find(quote.id())).isInstanceOf(QuoteBook.Lookup.Found.class);
+
+        // expiresAt is exclusive: at that exact instant the quote can no longer be used
+        clock.advance(Duration.ofNanos(1));
+        assertThat(book.find(quote.id())).isInstanceOf(QuoteBook.Lookup.Expired.class);
+    }
+
+    @Test
     void spreadIsTakenBelowMid() {
         QuoteBook withSpread = new QuoteBook(new RateBook(0), clock, Duration.ofSeconds(30), 25);
         QuoteBook.Quote quote = withSpread.create(Currency.USD, Currency.EUR, 100_00);
@@ -56,5 +68,19 @@ class QuoteBookTest {
         book.create(Currency.USD, Currency.GBP, 500);
         clock.advance(Duration.ofMinutes(2));
         assertThat(book.evictExpired()).isEqualTo(1);
+    }
+
+    @Test
+    void keepsExpiredQuotesForAOneMinuteGracePeriod() {
+        QuoteBook.Quote quote = book.create(Currency.USD, Currency.GBP, 500);
+
+        // Expired at +30s; still reportable as Expired (not Unknown) until a full minute later
+        clock.advance(Duration.ofSeconds(90));
+        assertThat(book.evictExpired()).isZero();
+        assertThat(book.find(quote.id())).isInstanceOf(QuoteBook.Lookup.Expired.class);
+
+        clock.advance(Duration.ofNanos(1));
+        assertThat(book.evictExpired()).isEqualTo(1);
+        assertThat(book.find(quote.id())).isInstanceOf(QuoteBook.Lookup.Unknown.class);
     }
 }
