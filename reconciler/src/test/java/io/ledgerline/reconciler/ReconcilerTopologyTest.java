@@ -104,4 +104,28 @@ class ReconcilerTopologyTest {
         assertThat(anomalies.readValue()).contains("unparseable");
         assertThat(store(ReconcilerTopology.META_STORE, "entries")).isEqualTo(1);
     }
+
+    @Test
+    void entryWithoutIdIsDeduplicatedByRecordKey() {
+        String noId = "{\"description\":\"t\",\"postings\":["
+                + posting("bank", "DEBIT", 300, "GBP") + "," + posting("dave", "CREDIT", 300, "GBP") + "]}";
+        entries.pipeInput("k1", noId);
+        entries.pipeInput("k1", noId); // same record key, so it is the same entry
+        entries.pipeInput("k2", noId); // different key, so it is a different entry
+
+        assertThat(store(ReconcilerTopology.META_STORE, "entries")).isEqualTo(2);
+        assertThat(store(ReconcilerTopology.META_STORE, "duplicates")).isEqualTo(1);
+        assertThat(store(ReconcilerTopology.TOTALS_STORE, "GBP:debits")).isEqualTo(600);
+        assertThat(anomalies.isEmpty()).isTrue();
+    }
+
+    @Test
+    void malformedEventAnomalyCarriesItsRecordKeyAndIsNotCountedAsAnEntry() {
+        entries.pipeInput("junk-1", "{\"entryId\":");
+
+        assertThat(anomalies.readValue()).contains("unparseable").contains("\"entryKey\":\"junk-1\"");
+        assertThat(store(ReconcilerTopology.META_STORE, "entries")).isZero();
+        assertThat(store(ReconcilerTopology.META_STORE, "duplicates")).isZero();
+        assertThat(store(ReconcilerTopology.META_STORE, "anomalies")).isEqualTo(1);
+    }
 }
