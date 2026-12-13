@@ -24,8 +24,16 @@ def flow_metrics(summary, flow):
     }
 
 
+def fmt(value, spec, suffix=""):
+    """Formats a metric, or returns an en dash when k6 did not export it (e.g. a trimmed summaryTrendStats)."""
+    return "\u2013" if value is None else f"{value:{spec}}{suffix}"
+
+
 def main():
-    k6 = json.load(open(sys.argv[1]))
+    if len(sys.argv) < 2:
+        sys.exit(f"usage: {sys.argv[0]} K6_SUMMARY_JSON [CHAOS_SUMMARY_JSON]")
+    with open(sys.argv[1]) as f:
+        k6 = json.load(f)
     print("## Ledgerline benchmark\n")
     print(f"Runner: {platform.system()} {platform.machine()}, {os.cpu_count()} vCPU (GitHub-hosted). "
           "Everything (Postgres, Kafka, Debezium, 4 services, k6) shares this one machine.\n")
@@ -35,10 +43,12 @@ def main():
         m = flow_metrics(k6, flow)
         if m["count"] is None:
             continue
-        print(f"| {label} | {m['count']:,} | {m['rate']:.0f}/s | {m['p50']:.1f} ms | {m['p95']:.1f} ms | "
-              f"{m['p99']:.1f} ms | {100 * (m['ok'] or 0):.2f}% |")
+        ok = None if m["ok"] is None else 100 * m["ok"]
+        print(f"| {label} | {m['count']:,} | {fmt(m['rate'], '.0f', '/s')} | {fmt(m['p50'], '.1f', ' ms')} | "
+              f"{fmt(m['p95'], '.1f', ' ms')} | {fmt(m['p99'], '.1f', ' ms')} | {fmt(ok, '.2f', '%')} |")
     if len(sys.argv) > 2 and os.path.exists(sys.argv[2]):
-        chaos = json.load(open(sys.argv[2]))
+        with open(sys.argv[2]) as f:
+            chaos = json.load(f)
         print("\n## Chaos run\n")
         print(f"- {chaos['payments']} payments + {chaos['client_retries']} client retries, "
               f"{len(chaos['chaos_events'])} injected failures (container kills, pauses, restarts)")
