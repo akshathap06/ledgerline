@@ -1,7 +1,7 @@
 package io.ledgerline.fx;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.offset;
+import static org.assertj.core.api.Assertions.within;
 
 import io.ledgerline.ledger.domain.Currency;
 import java.math.BigDecimal;
@@ -54,7 +54,7 @@ class RateBookTest {
             assertThat(there).isPositive();
             // DECIMAL64 keeps 16 significant digits, so the round trip is one within rounding noise.
             assertThat(there.multiply(back, MathContext.DECIMAL64))
-                    .isCloseTo(BigDecimal.ONE, offset(new BigDecimal("1e-14")));
+                    .isCloseTo(BigDecimal.ONE, within(new BigDecimal("1e-14")));
         }
     }
 }
