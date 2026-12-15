@@ -156,6 +156,16 @@ curl -s localhost:8081/v1/accounts -H 'Content-Type: application/json' -d '{"own
 curl -s localhost:8081/v1/transfers -H 'Content-Type: application/json' -H 'Idempotency-Key: fund-alice-1' \
   -d '{"from":"<bank-id>","to":"<alice-id>","amount":{"value":"100.00","currency":"USD"}}'
 
+# reserve funds, then capture part of them: the uncaptured remainder is released
+# (ttlSeconds defaults to 600; capturing after expiry gives 409 hold_expired)
+curl -s localhost:8081/v1/holds -H 'Content-Type: application/json' -H 'Idempotency-Key: hold-1' \
+  -d '{"account":"<alice-id>","amount":{"value":"30.00","currency":"USD"},"ttlSeconds":120}'
+curl -s localhost:8081/v1/accounts/<alice-id>/balance  # posted, held and available (posted − held)
+curl -s localhost:8081/v1/holds/<hold-id>/capture -H 'Content-Type: application/json' -H 'Idempotency-Key: cap-1' \
+  -d '{"destination":"<merchant-id>","amount":{"value":"20.00","currency":"USD"}}'
+# or drop the reservation entirely instead of capturing (204)
+curl -s -X POST localhost:8081/v1/holds/<hold-id>/void
+
 # a cross-currency payment through the saga, then its full history
 curl -s localhost:8083/v1/payments -H 'Content-Type: application/json' -H 'Idempotency-Key: pay-1' \
   -d '{"payer":"<alice-id>","payee":"<eur-wallet-id>","amount":{"value":"25.00","currency":"USD"},"targetCurrency":"EUR"}'
