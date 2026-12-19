@@ -169,6 +169,8 @@ curl -s -X POST localhost:8081/v1/holds/<hold-id>/void
 # a cross-currency payment through the saga, then its full history
 curl -s localhost:8083/v1/payments -H 'Content-Type: application/json' -H 'Idempotency-Key: pay-1' \
   -d '{"payer":"<alice-id>","payee":"<eur-wallet-id>","amount":{"value":"25.00","currency":"USD"},"targetCurrency":"EUR"}'
+# 201 if it reached a final state inline, 202 if a background worker is still finishing it, 200 on a replayed key
+curl -s localhost:8083/v1/payments/<payment-id>         # state, converted amount and every saga transition
 
 curl -s localhost:8081/v1/audit                         # trial balance + drift, recomputed from postings
 curl -s localhost:8084/v1/reconciliation/compare        # stream-side totals vs the ledger
