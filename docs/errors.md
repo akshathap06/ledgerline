@@ -46,3 +46,22 @@ the header `Idempotent-Replayed: true`.
 - Two concurrent requests with the same key do not both write. The Postgres store takes a
   transaction-scoped advisory lock on the key, so the second request waits for the first to
   commit and then replays its result (or gets `idempotency_conflict` if its body differs).
+
+## Payments API
+
+The payments service answers request-level errors with the same codes and statuses:
+`missing_header` (400), `invalid_request` (400, also for an unknown currency, a malformed UUID or
+an amount with too many decimals) and `idempotency_conflict` (422). Its problem responses carry
+`title` and `code` but no `type` link. `GET /v1/payments/{id}` for an unknown id is a bare `404`.
+
+Business refusals are not HTTP errors here. A payment the ledger refuses is still accepted
+(`201`, or `202` while in flight); it ends in state `FAILED`, or `MANUAL_REVIEW` if compensation
+itself failed, and its `failure` field holds the reason:
+
+| `failure` | Meaning |
+| --- | --- |
+| a ledger code above, e.g. `insufficient_funds` | The ledger refused a step; any hold was voided or the capture refunded |
+| `fx_rejected` | The FX service refused the quote request |
+| `quote_expired` | The FX quote expired on every re-quote attempt |
+| `retries_exhausted` | A step kept failing transiently until the retry budget ran out |
+| `<code>; compensation failed: <code>` | State `MANUAL_REVIEW`: the void or refund was refused too |
