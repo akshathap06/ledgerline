@@ -1,8 +1,12 @@
 name: ci
 
 on:
+  # Docs, ADRs and the static chaos-lab page are not compiled or read by any test.
   push:
+    paths-ignore: ["**.md", "docs/**", "web/**"]
   pull_request:
+    paths-ignore: ["**.md", "docs/**", "web/**"]
+  workflow_dispatch:
 
 permissions:
   contents: read
