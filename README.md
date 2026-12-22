@@ -147,10 +147,12 @@ docker run --rm --network host -v "$PWD/loadtest:/scripts" grafana/k6 run /scrip
 **Try the API:**
 
 ```bash
-# open two wallets and an inflow account
+# open an inflow account and the wallets used below; each call returns the new account's "id"
 curl -s localhost:8081/v1/accounts -H 'Content-Type: application/json' \
   -d '{"ownerRef":"bank","currency":"USD","kind":"ASSET","policy":"UNBOUNDED"}'
 curl -s localhost:8081/v1/accounts -H 'Content-Type: application/json' -d '{"ownerRef":"alice","currency":"USD"}'
+curl -s localhost:8081/v1/accounts -H 'Content-Type: application/json' -d '{"ownerRef":"merchant","currency":"USD"}'
+curl -s localhost:8081/v1/accounts -H 'Content-Type: application/json' -d '{"ownerRef":"bob","currency":"EUR"}'  # <eur-wallet-id>
 
 # move money: run it twice with the same key and the second call replays (200, same entryId)
 curl -s localhost:8081/v1/transfers -H 'Content-Type: application/json' -H 'Idempotency-Key: fund-alice-1' \
