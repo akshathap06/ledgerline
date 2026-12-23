@@ -31,3 +31,16 @@ for anomalies and dropped duplicates are exported to Prometheus.
 - RocksDB is a native library: the Alpine image needs `libstdc++` (also caught by e2e).
 - A dead stream thread does not heal itself, so the stream state is part of both the readiness
   and the liveness health groups; Kubernetes restarts the pod.
+
+## Reading the report
+
+- `GET /v1/reconciliation` returns the stream-side view: `streamState`, `entries` (distinct
+  entries folded), `duplicatesDropped`, `anomalies`, and per-currency `debits`, `credits` and
+  `net` in minor units.
+- `GET /v1/reconciliation/compare` adds the ledger's `/v1/audit` body under `ledger` and lists
+  `differences` as `USD: ledger <debits>/<credits> vs stream <debits>/<credits>`. `matches` is
+  true only when there are no differences, `anomalies` is 0 and the ledger reports `balanced`.
+- Both answer `503` with an empty body until the stream is `RUNNING`, for example while a
+  restarted pod restores its stores or rebalances. Poll again rather than treating it as drift.
+- Differences are checked for every currency in the ledger's trial balance. A currency seen
+  only on the stream side shows up in `stream.currencies` but not in `differences`.
