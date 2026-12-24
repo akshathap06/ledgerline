@@ -178,6 +178,8 @@ curl -s localhost:8081/v1/audit                         # trial balance + drift,
 curl -s localhost:8084/v1/reconciliation/compare        # stream-side totals vs the ledger
 ```
 
+**If `compare` never matches:** CDC is asynchronous, so a mismatch for a second or two after a write is normal. If `stream.entries` stays at 0 and `differences` reads like `USD: ledger 10000/10000 vs stream 0/0`, the outbox connector is not running. Check it with `docker compose exec connect curl -s localhost:8083/connectors/ledger-outbox/status` (the connector and its task should both be `RUNNING`); if it is missing, rerun `docker compose run --rm connect-init`, which PUTs the config and is safe to repeat. A 503 from either reconciliation endpoint means the Kafka Streams app is not `RUNNING` yet.
+
 **Kubernetes:** `helm install ledgerline deploy/helm/ledgerline --set dev.enabled=true` installs the services with in-cluster dev dependencies. In production, point `postgres.*` and `kafka.bootstrap` at RDS and MSK from [`infra/terraform`](infra/terraform) (VPC, EKS, Multi-AZ RDS with logical replication, MSK with TLS, ECR, Secrets Manager).
 
 **Demo locally:** open `web/index.html`. `scripts/record_demo.py` regenerates `docs/demo.gif`, and `scripts/plot_results.py` regenerates the charts from `docs/results/ci-results.json`.
