@@ -36,6 +36,26 @@ class MoneyTest {
     }
 
     @Test
+    void rejectsTextThatIsNotADecimalNumber() {
+        // BigDecimal's NumberFormatException is an IllegalArgumentException, so callers that map
+        // IllegalArgumentException to invalid_request cover garbage input as well as extra precision.
+        for (String bad : new String[] {"", " ", "abc", "1,000.00", "12.34 USD", "$5", "0x10"}) {
+            assertThatThrownBy(() -> Money.of(bad, Currency.USD))
+                    .as("Money.of(\"%s\")", bad)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void parsesExponentNotationExactlyAndStillRefusesHiddenPrecision() {
+        assertThat(Money.of("1E+2", Currency.USD).minor()).isEqualTo(10_000);
+        assertThat(Money.of("1.5E+1", Currency.JPY).minor()).isEqualTo(15);
+        assertThat(Money.of("125E-2", Currency.EUR).minor()).isEqualTo(125);
+        assertThatThrownBy(() -> Money.of("1E-3", Currency.USD)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Money.of("5E-1", Currency.JPY)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void refusesToMixCurrencies() {
         Money usd = Money.of("1.00", Currency.USD);
         Money eur = Money.of("1.00", Currency.EUR);
