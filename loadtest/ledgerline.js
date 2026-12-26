@@ -33,6 +33,9 @@ export const options = {
     // Listed so k6 reports latency per flow; the bounds are loose sanity limits for a shared CI runner.
     'http_req_duration{flow:transfer}': ['p(99)<3000'],
     'http_req_duration{flow:payment}': ['p(99)<5000'],
+    // k6 only exports tagged submetrics named in a threshold; these give bench_report.py per-flow counts and rates.
+    'http_reqs{flow:transfer}': ['count>0'],
+    'http_reqs{flow:payment}': ['count>0'],
   },
   summaryTrendStats: ['avg', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
 };

@@ -34,18 +34,25 @@ def main():
         sys.exit(f"usage: {sys.argv[0]} K6_SUMMARY_JSON [CHAOS_SUMMARY_JSON]")
     with open(sys.argv[1]) as f:
         k6 = json.load(f)
+    if "metrics" not in k6:
+        sys.exit(f"{sys.argv[1]}: no 'metrics' object; pass the file k6 writes with --summary-export")
     print("## Ledgerline benchmark\n")
     print(f"Runner: {platform.system()} {platform.machine()}, {os.cpu_count()} vCPU (GitHub-hosted). "
           "Everything (Postgres, Kafka, Debezium, 4 services, k6) shares this one machine.\n")
     print("| Flow | Requests | Throughput | p50 | p95 | p99 | Success |")
     print("|---|---:|---:|---:|---:|---:|---:|")
+    rows = 0
     for flow, label in (("transfer", "Ledger transfer"), ("payment", "Payment saga (end to end)")):
         m = flow_metrics(k6, flow)
         if m["count"] is None:
             continue
+        rows += 1
         ok = None if m["ok"] is None else 100 * m["ok"]
         print(f"| {label} | {m['count']:,} | {fmt(m['rate'], '.0f', '/s')} | {fmt(m['p50'], '.1f', ' ms')} | "
               f"{fmt(m['p95'], '.1f', ' ms')} | {fmt(m['p99'], '.1f', ' ms')} | {fmt(ok, '.2f', '%')} |")
+    if rows == 0:
+        print("\n_No `flow:transfer` or `flow:payment` metrics in the summary; "
+              "check the k6 thresholds still reference both tagged flows._")
     if len(sys.argv) > 2 and os.path.exists(sys.argv[2]):
         with open(sys.argv[2]) as f:
             chaos = json.load(f)
