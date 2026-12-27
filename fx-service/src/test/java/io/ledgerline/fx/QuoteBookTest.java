@@ -64,6 +64,25 @@ class QuoteBookTest {
     }
 
     @Test
+    void refusesAmountsThatRoundToZeroInTheTargetCurrency() {
+        // INR -> JPY mid is 151.20 / 84.150 = 1.79679144 yen per rupee (rate kept at 8 decimals)
+        assertThatThrownBy(() -> book.create(Currency.INR, Currency.JPY, -1))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("positive");
+        // 0.27 INR is 0.485 JPY, which rounds half-even to 0 yen: nothing to pay out
+        assertThatThrownBy(() -> book.create(Currency.INR, Currency.JPY, 27))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("too small");
+
+        // 0.28 INR is 0.503 JPY, the smallest amount that converts to a whole yen
+        QuoteBook.Quote quote = book.create(Currency.INR, Currency.JPY, 28);
+        assertThat(quote.targetMinor()).isEqualTo(1);
+        assertThat(quote.rate()).isEqualByComparingTo("1.79679144");
+        assertThat(quote.rate().scale()).isEqualTo(8);
+        assertThat(quote.expiresAt()).isEqualTo(clock.instant().plusSeconds(30));
+    }
+
+    @Test
     void evictsLongExpiredQuotes() {
         book.create(Currency.USD, Currency.GBP, 500);
         clock.advance(Duration.ofMinutes(2));
