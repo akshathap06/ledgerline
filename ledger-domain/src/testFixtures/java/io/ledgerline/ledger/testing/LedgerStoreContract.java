@@ -231,6 +231,20 @@ public abstract class LedgerStoreContract {
                 .isInstanceOf(LedgerException.HoldExpired.class);
     }
 
+    /** Expiry is exclusive: a hold is still capturable right up to, but not at, its expiry instant. */
+    @Test
+    void holdCanBeCapturedJustBeforeItExpires() {
+        fund(alice, "50.00");
+        var hold = ledger.placeHold(new PlaceHold(key(), alice, usd("50.00"), Duration.ofMinutes(5)));
+        clock.advance(Duration.ofMinutes(5).minusSeconds(1));
+
+        assertThat(available(alice)).isEqualTo(usd("0.00"));
+        ledger.captureHold(new CaptureHold(key(), hold.holdId(), bob, Optional.empty()));
+
+        assertThat(ledger.balance(alice).posted()).isEqualTo(usd("0.00"));
+        assertThat(available(bob)).isEqualTo(usd("50.00"));
+    }
+
     @Test
     void voidIsIdempotent() {
         fund(alice, "50.00");
