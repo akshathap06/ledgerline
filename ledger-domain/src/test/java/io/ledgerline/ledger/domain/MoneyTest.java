@@ -77,6 +77,32 @@ class MoneyTest {
     }
 
     @Test
+    void subtractionUnderflowThrowsAndMinusAlsoRefusesMixedCurrencies() {
+        Money min = Money.ofMinor(Long.MIN_VALUE, Currency.USD);
+        assertThatThrownBy(() -> min.minus(Money.ofMinor(1, Currency.USD))).isInstanceOf(ArithmeticException.class);
+        assertThatThrownBy(() -> Money.of("1.00", Currency.USD).minus(Money.of("1.00", Currency.EUR)))
+                .isInstanceOf(LedgerException.CurrencyMismatch.class);
+    }
+
+    @Test
+    void zeroIsNeitherPositiveNorNegativeWhateverItsTextForm() {
+        // "-0" and "0E+3" parse to the same zero as "0", so a negative-zero request cannot slip
+        // past an isPositive() guard or compare unequal to Money.zero.
+        for (String text : new String[] {"0", "0.00", "-0", "-0.00", "0E+3"}) {
+            Money zero = Money.of(text, Currency.USD);
+            assertThat(zero.isZero()).as(text).isTrue();
+            assertThat(zero.isPositive()).as(text).isFalse();
+            assertThat(zero.isNegative()).as(text).isFalse();
+            assertThat(zero).as(text).isEqualTo(Money.zero(Currency.USD));
+        }
+    }
+
+    @Test
+    void sameMinorUnitsInDifferentCurrenciesAreNotEqual() {
+        assertThat(Money.ofMinor(100, Currency.USD)).isNotEqualTo(Money.ofMinor(100, Currency.CAD));
+    }
+
+    @Test
     void negatingTheMostNegativeAmountThrowsInsteadOfWrapping() {
         Money min = Money.ofMinor(Long.MIN_VALUE, Currency.JPY);
         assertThatThrownBy(min::negate).isInstanceOf(ArithmeticException.class);
