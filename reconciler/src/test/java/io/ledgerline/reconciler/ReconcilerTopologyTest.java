@@ -128,4 +128,23 @@ class ReconcilerTopologyTest {
         assertThat(store(ReconcilerTopology.META_STORE, "duplicates")).isZero();
         assertThat(store(ReconcilerTopology.META_STORE, "anomalies")).isEqualTo(1);
     }
+
+    @Test
+    void entryUnbalancedInTwoCurrenciesRaisesOneAnomalyPerCurrencyAndReplayDoesNotRepeatThem() {
+        String bad = entry("bad2",
+                posting("payer", "DEBIT", 100, "USD"), posting("usd-clearing", "CREDIT", 90, "USD"),
+                posting("eur-clearing", "DEBIT", 50, "EUR"), posting("payee", "CREDIT", 55, "EUR"));
+        entries.pipeInput("bad2", bad);
+        entries.pipeInput("bad2", bad); // redelivery must not report the same entry twice
+
+        assertThat(anomalies.readValuesToList())
+                .hasSize(2)
+                .anySatisfy(a -> assertThat(a).contains("off by 10 minor units of USD"))
+                .anySatisfy(a -> assertThat(a).contains("off by -5 minor units of EUR"));
+        assertThat(store(ReconcilerTopology.META_STORE, "anomalies")).isEqualTo(2);
+        assertThat(store(ReconcilerTopology.META_STORE, "duplicates")).isEqualTo(1);
+        // the postings are still folded in, so the totals show the imbalance to the compare endpoint
+        assertThat(store(ReconcilerTopology.TOTALS_STORE, "USD:debits")).isEqualTo(100);
+        assertThat(store(ReconcilerTopology.TOTALS_STORE, "EUR:credits")).isEqualTo(55);
+    }
 }
