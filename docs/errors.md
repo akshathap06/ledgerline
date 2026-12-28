@@ -47,6 +47,20 @@ the header `Idempotent-Replayed: true`.
   transaction-scoped advisory lock on the key, so the second request waits for the first to
   commit and then replays its result (or gets `idempotency_conflict` if its body differs).
 
+## Holds
+
+- **Expiry is exclusive.** A hold placed with `ttlSeconds` (default 600) can be captured only
+  strictly before its `expiresAt`; a capture at that instant or later gets `hold_expired`.
+- **Expired holds stay `PENDING`.** Nothing sweeps them: an expired hold simply stops reducing the
+  available balance, so the funds are usable again without a void.
+- **Capture amount is optional.** Leaving `amount` out captures the whole hold; a smaller amount
+  captures part of it and releases the rest. A hold is captured at most once.
+- **Retrying a capture** with the same `Idempotency-Key` replays the original entry (`200`); a
+  capture under a new key on a hold that is already captured or voided gets `hold_not_pending`.
+- **Void needs no `Idempotency-Key`** because it is idempotent by state: voiding a voided hold is
+  `204` again, voiding a pending hold (expired or not) is `204`, and voiding a captured hold is
+  `hold_not_pending`. The saga relies on that last case to switch from voiding to refunding.
+
 ## Payments API
 
 The payments service answers request-level errors with the same codes and statuses:
