@@ -44,4 +44,20 @@ class UuidV7Test {
         }
         assertThat(seen).hasSize(1_000);
     }
+
+    @Test
+    void canonicalStringStartsWithTheMillisAsTwelveHexDigits() {
+        UUID id = ids.get();
+        String prefix = id.toString().substring(0, 13).replace("-", "");
+        assertThat(prefix).isEqualTo(String.format("%012x", clock.millis()));
+    }
+
+    @Test
+    void idsWithinTheSameMillisecondShareTheTimestampPrefix() {
+        UUID first = ids.get();
+        UUID second = ids.get();
+        assertThat(second.getMostSignificantBits() >>> 16)
+                .isEqualTo(first.getMostSignificantBits() >>> 16);
+        assertThat(second.toString()).startsWith(first.toString().substring(0, 13));
+    }
 }
