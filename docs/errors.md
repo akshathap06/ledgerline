@@ -46,6 +46,16 @@ the header `Idempotent-Replayed: true`.
 - Two concurrent requests with the same key do not both write. The Postgres store takes a
   transaction-scoped advisory lock on the key, so the second request waits for the first to
   commit and then replays its result (or gets `idempotency_conflict` if its body differs).
+- "Same body" means the same command after parsing, not the same bytes. The ledger stores a
+  SHA-256 of a canonical form, so `"100.0"` and `"100.00"` match (both are 10000 minor units),
+  and so do a hold with `ttlSeconds` left out and one with `600`. A different `description` on a
+  transfer, a capture with `amount` left out versus the full amount spelled out, or the same key
+  reused for a different kind of write (a transfer key on a hold) are all conflicts.
+- A refused request records nothing. A write that ends in a 4xx such as `insufficient_funds`
+  rolls back with its key, so retrying that key later is evaluated afresh rather than replaying
+  the refusal.
+- Keys do not expire. Stored keys are kept indefinitely, so a key reused months later still
+  replays or conflicts; use a fresh key per logical operation.
 
 ## Holds
 
