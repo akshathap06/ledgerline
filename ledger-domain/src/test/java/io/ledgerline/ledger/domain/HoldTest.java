@@ -46,6 +46,7 @@ class HoldTest {
         assertThat(voided.id()).isEqualTo(hold.id());
         assertThat(voided.account()).isEqualTo(hold.account());
         assertThat(voided.amount()).isEqualTo(hold.amount());
+        assertThat(voided.createdAt()).isEqualTo(hold.createdAt());
         assertThat(voided.expiresAt()).isEqualTo(hold.expiresAt());
     }
 
@@ -61,5 +62,34 @@ class HoldTest {
     void rejectsAHoldThatExpiresTheInstantItIsCreated() {
         assertThatThrownBy(() -> hold(Money.of("1.00", Currency.USD), CREATED, Hold.Status.PENDING))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rejectsAHoldThatExpiresBeforeItIsCreatedButAcceptsANanosecondLifetime() {
+        assertThatThrownBy(() -> hold(Money.of("1.00", Currency.USD), CREATED.minusSeconds(1), Hold.Status.PENDING))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("expire after");
+        Hold brief = hold(Money.of("1.00", Currency.USD), CREATED.plusNanos(1), Hold.Status.PENDING);
+        assertThat(brief.isActiveAt(CREATED)).isTrue();
+        assertThat(brief.isActiveAt(CREATED.plusNanos(1))).isFalse();
+    }
+
+    @Test
+    void rejectsMissingFieldsAndNamesTheOneThatIsNull() {
+        HoldId id = new HoldId(UUID.randomUUID());
+        AccountId account = new AccountId(UUID.randomUUID());
+        Money amount = Money.of("1.00", Currency.USD);
+        assertThatThrownBy(() -> new Hold(null, account, amount, CREATED, EXPIRES, Hold.Status.PENDING))
+                .isInstanceOf(NullPointerException.class).hasMessage("id");
+        assertThatThrownBy(() -> new Hold(id, null, amount, CREATED, EXPIRES, Hold.Status.PENDING))
+                .isInstanceOf(NullPointerException.class).hasMessage("account");
+        assertThatThrownBy(() -> new Hold(id, account, null, CREATED, EXPIRES, Hold.Status.PENDING))
+                .isInstanceOf(NullPointerException.class).hasMessage("amount");
+        assertThatThrownBy(() -> new Hold(id, account, amount, null, EXPIRES, Hold.Status.PENDING))
+                .isInstanceOf(NullPointerException.class).hasMessage("createdAt");
+        assertThatThrownBy(() -> new Hold(id, account, amount, CREATED, null, Hold.Status.PENDING))
+                .isInstanceOf(NullPointerException.class).hasMessage("expiresAt");
+        assertThatThrownBy(() -> new Hold(id, account, amount, CREATED, EXPIRES, null))
+                .isInstanceOf(NullPointerException.class).hasMessage("status");
     }
 }
