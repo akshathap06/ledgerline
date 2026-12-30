@@ -53,7 +53,11 @@ def main():
     if rows == 0:
         print("\n_No `flow:transfer` or `flow:payment` metrics in the summary; "
               "check the k6 thresholds still reference both tagged flows._")
-    if len(sys.argv) > 2 and os.path.exists(sys.argv[2]):
+    if len(sys.argv) > 2 and not os.path.exists(sys.argv[2]):
+        # Say so instead of silently dropping the section: a missing file usually means the chaos run died early.
+        print(f"{sys.argv[2]}: chaos summary not found; skipping the chaos section", file=sys.stderr)
+        print(f"\n_No chaos summary at `{sys.argv[2]}`; the chaos run may have failed before writing it._")
+    elif len(sys.argv) > 2:
         with open(sys.argv[2]) as f:
             chaos = json.load(f)
         print("\n## Chaos run\n")
