@@ -15,7 +15,11 @@ IMG = ROOT / "docs/img"
 IMG.mkdir(parents=True, exist_ok=True)
 BLUE, GREEN, AMBER, RED, GRAY, INK = "#2f6fdb", "#1f9d6b", "#d98b1a", "#d6455d", "#9aa3b2", "#1d2330"
 plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 11, "axes.edgecolor": GRAY, "axes.labelcolor": INK,
-                     "xtick.color": INK, "ytick.color": INK, "axes.spines.top": False, "axes.spines.right": False})
+                     "xtick.color": INK, "ytick.color": INK, "axes.spines.top": False, "axes.spines.right": False,
+                     # Fixed salt so clip-path/element ids are stable across runs.
+                     "svg.hashsalt": "ledgerline"})
+# No creation date in the SVG metadata: regenerating from unchanged results gives byte-identical files.
+SVG_META = {"Date": None}
 
 
 def latency():
@@ -34,7 +38,7 @@ def latency():
     ax.set_title("Latency under load (k6, 32 VUs per flow, CI runner)", fontsize=12, color=INK, loc="left")
     ax.legend(frameon=False, ncol=3, loc="upper left")
     fig.tight_layout()
-    fig.savefig(IMG / "latency.svg")
+    fig.savefig(IMG / "latency.svg", metadata=SVG_META)
 
 
 def chaos():
@@ -67,7 +71,7 @@ def chaos():
     ax.set_title("Failures injected", fontsize=12, color=INK, loc="left")
     ax.legend(frameon=False, fontsize=8.5)
     fig.tight_layout()
-    fig.savefig(IMG / "chaos.svg")
+    fig.savefig(IMG / "chaos.svg", metadata=SVG_META)
 
 
 latency()
