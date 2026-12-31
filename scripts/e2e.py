@@ -170,12 +170,27 @@ class Chaos(threading.Thread):
                 self.docker(then)
 
 
+def positive_int(text):
+    """argparse type for counts: a zero or negative value would seed nothing or start no workers."""
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, got {value}")
+    return value
+
+
+def non_negative_float(text):
+    value = float(text)
+    if not value >= 0:  # also refuses nan
+        raise argparse.ArgumentTypeError(f"must be zero or more, got {text}")
+    return value
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--payments", type=int, default=300)
-    ap.add_argument("--wallets", type=int, default=12)
-    ap.add_argument("--concurrency", type=int, default=16)
-    ap.add_argument("--duration", type=float, default=0,
+    ap.add_argument("--payments", type=positive_int, default=300)
+    ap.add_argument("--wallets", type=positive_int, default=12)
+    ap.add_argument("--concurrency", type=positive_int, default=16)
+    ap.add_argument("--duration", type=non_negative_float, default=0,
                     help="spread submissions over this many seconds, so chaos hits payments throughout")
     ap.add_argument("--chaos", action="store_true")
     ap.add_argument("--project", default="ledgerline")
