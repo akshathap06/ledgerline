@@ -9,11 +9,25 @@ package io.ledgerline.ledger.domain;
  */
 public sealed interface BalancePolicy {
 
-    /** Whether an account may end up with this available balance, in minor units. */
+    /**
+     * Whether an account may end up with this available balance, in minor units.
+     *
+     * <p>The caller passes the available balance (posted balance minus holds that have not expired) as it would be
+     * after the write, so a hold that would push it below the floor is refused just like a transfer.
+     */
     boolean permits(long availableMinor);
 
+    /**
+     * The lowest balance this policy allows, in minor units; {@link #permits} is true at this value
+     * and false one unit below it (except for {@link Unbounded}, whose floor is {@code Long.MIN_VALUE}).
+     *
+     * <p>{@link LedgerAudit} compares the posted balance recomputed from the journal against this
+     * floor. Holds only ever lower the available balance, so a posted balance below the floor means
+     * the write-time check was bypassed.
+     */
     long floorMinor();
 
+    /** Never below zero: the policy for customer wallets. */
     record NonNegative() implements BalancePolicy {
         @Override
         public boolean permits(long availableMinor) {
@@ -26,6 +40,10 @@ public sealed interface BalancePolicy {
         }
     }
 
+    /**
+     * May go down to {@code -limitMinor}. A limit of zero behaves like {@link NonNegative}; the
+     * limit is at most {@code Long.MAX_VALUE}, so negating it never overflows.
+     */
     record Overdraft(long limitMinor) implements BalancePolicy {
         public Overdraft {
             if (limitMinor < 0) {
@@ -44,6 +62,7 @@ public sealed interface BalancePolicy {
         }
     }
 
+    /** No floor at all: the policy for internal system accounts. */
     record Unbounded() implements BalancePolicy {
         @Override
         public boolean permits(long availableMinor) {
