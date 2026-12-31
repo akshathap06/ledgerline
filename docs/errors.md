@@ -38,6 +38,19 @@ change.
 A successful retry of an earlier request returns `200` (not `201`) with the original result and
 the header `Idempotent-Replayed: true`.
 
+## Amounts
+
+- An amount is `{"value": "<decimal string>", "currency": "<ISO code>"}`. Supported currencies
+  are `USD`, `EUR`, `GBP`, `CAD` and `INR` (two decimals) and `JPY` (none). The code is
+  case-sensitive: `"usd"` is `invalid_request`.
+- `value` is parsed exactly, never rounded. `"12.3"`, `"12.30"` and `"1.23E+1"` are all 1230 USD
+  minor units, but `"12.345"` USD or `"500.5"` JPY is `invalid_request` rather than being
+  rounded to the nearest cent or yen. Trailing zeros past the scale are fine (`"12.300"` USD).
+- Text that is not a number, or a value too large for a 64-bit count of minor units, is also
+  `invalid_request`. A well-formed zero or negative value is `invalid_amount` (422).
+- Responses always write amounts at the currency's scale as a plain decimal: `"12.30"` USD,
+  `"500"` JPY, never exponent notation.
+
 ## Idempotency keys
 
 - Keys are scoped per client: the ledger pairs the key with `X-Client-Id` (or `anonymous` when
