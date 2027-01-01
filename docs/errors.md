@@ -38,6 +38,20 @@ change.
 A successful retry of an earlier request returns `200` (not `201`) with the original result and
 the header `Idempotent-Replayed: true`.
 
+## Accounts
+
+- `POST /v1/accounts` needs `ownerRef` and `currency`; a missing or blank one is
+  `invalid_request`. `kind` defaults to `LIABILITY` (a customer wallet) and `policy` to
+  `NON_NEGATIVE`. Other kinds are `ASSET`, `EXPENSE`, `EQUITY` and `REVENUE`; other policies are
+  `UNBOUNDED` (internal accounts such as the inflow account) and `OVERDRAFT`. An unknown kind or
+  policy is `invalid_request`, and so is lower-case `"liability"`: the names are case-sensitive.
+- `OVERDRAFT` requires `overdraftLimit`, a string holding a whole number of **minor units**
+  (`"5000"` lets a USD account reach −50.00). A missing, non-numeric or negative limit is
+  `invalid_request`; `"0"` behaves like `NON_NEGATIVE`.
+- Opening an account takes no `Idempotency-Key`. To make it safe to retry, send your own UUID as
+  `id`: a retry then gets `account_already_exists` (409), which means the first call succeeded.
+  Without `id` the ledger generates one, so a blind retry opens a second account.
+
 ## Amounts
 
 - An amount is `{"value": "<decimal string>", "currency": "<ISO code>"}`. Supported currencies
