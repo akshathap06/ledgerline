@@ -33,13 +33,18 @@ async def record(chrome, out_dir):
         await page.screenshot(path=str(out_dir / "poster.png"))
         await ctx.close()
         await browser.close()
-    return next(out_dir.glob("*.webm"))
+    webm = next(out_dir.glob("*.webm"), None)
+    if webm is None:
+        raise SystemExit(f"playwright wrote no .webm video to {out_dir}")
+    return webm
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--chrome", default=shutil.which("google-chrome"))
     args = ap.parse_args()
+    if shutil.which("ffmpeg") is None:
+        raise SystemExit("ffmpeg not found on PATH: install it before recording (it encodes the mp4, gif and poster)")
     docs = ROOT / "docs"
     docs.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
