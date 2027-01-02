@@ -180,6 +180,20 @@ curl -s localhost:8084/v1/reconciliation/compare        # stream-side totals vs 
 
 **If `compare` never matches:** CDC is asynchronous, so a mismatch for a second or two after a write is normal. If `stream.entries` stays at 0 and `differences` reads like `USD: ledger 10000/10000 vs stream 0/0`, the outbox connector is not running. Check it with `docker compose exec connect curl -s localhost:8083/connectors/ledger-outbox/status` (the connector and its task should both be `RUNNING`); if it is missing, rerun `docker compose run --rm connect-init`, which PUTs the config and is safe to repeat. A 503 from either reconciliation endpoint means the Kafka Streams app is not `RUNNING` yet.
 
+**What listens where (Compose):**
+
+| Port | Service | Notes |
+| --- | --- | --- |
+| 8081 | ledger | accounts, transfers, holds, `/v1/audit` |
+| 8082 | fx | HTTP is management only; quotes are gRPC on `fx:9090`, reachable only inside the Compose network |
+| 8083 | payments | `/v1/payments` |
+| 8084 | reconciler | `/v1/reconciliation/compare` |
+| 5432 | postgres | user and password `ledger`; databases `ledger` and `payments` |
+| 9091 | prometheus | `--profile observability`; scrapes each service's `/actuator/prometheus` |
+| 3000 | grafana | `--profile observability`; anonymous read-only, opens on the Ledgerline dashboard |
+
+Every Spring service also serves `/actuator/health/readiness` (what the Compose healthchecks poll), `/actuator/health/liveness`, `/actuator/metrics` and `/actuator/prometheus` on its own port. Kafka (`kafka:9092`) and Kafka Connect (`connect:8083`) are not published to the host, so reach them with `docker compose exec`, as in the connector check above.
+
 **Kubernetes:** `helm install ledgerline deploy/helm/ledgerline --set dev.enabled=true` installs the services with in-cluster dev dependencies. In production, point `postgres.*` and `kafka.bootstrap` at RDS and MSK from [`infra/terraform`](infra/terraform) (VPC, EKS, Multi-AZ RDS with logical replication, MSK with TLS, ECR, Secrets Manager).
 
 **Demo locally:** open `web/index.html`. `scripts/record_demo.py` regenerates `docs/demo.gif`, and `scripts/plot_results.py` regenerates the charts from `docs/results/ci-results.json`.
